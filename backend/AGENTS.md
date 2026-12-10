@@ -17,8 +17,7 @@ The memory system (`/memories/repo/`) contains critical context about:
 1. **Workspace Structure**: Monorepo with backend/ (Python), frontend/ (TypeScript/Vite), and service/ (macOS plist)
 2. **Technology Stack**: FastAPI/Pydantic (backend), Pytest testing, Python 3.10-3.13 standards
 3. **Architecture Patterns**: Clean code, SOLID principles, modular separation of concerns
-4. **Feature Capabilities**: 9 modules including backend-prerequisite-management, backend-synthesis, speech-generation
-5. **Configuration Files**: `living-specs.yml`, `compose.yaml`, `THIRD_PARTY_NOTICES.md`
+4. **Configuration Files**: `compose.yaml`, `THIRD_PARTY_NOTICES.md`
 
 ### The Memory Consultation Workflow
 
@@ -56,12 +55,9 @@ graphTB
 - Confirm FastAPI + Pydantic patterns for API development
 - Understand testing framework requirements (pytest)
 
-### Step 3: Check Feature Capabilities
+### Step 3: Review Affected Implementation
 
-- Review `/capabilities/backend-prerequisite-management/spec.md`
-- Review `/capabilities/backend-synthesis/spec.md`
-- Review `/capabilities/speech-generation/spec.md`
-- Cross-reference with `specs/README.md` living specifications
+- Inspect the affected backend implementation and focused tests
 
 ### Step 4: Preserve Licenses & Security
 
@@ -139,7 +135,7 @@ grep -n "auth_enabled\|api_key" /memories/repo/workspace-structure.md
 - ❌ Creating new API endpoints without reviewing FastAPI/Pydantic patterns
 - ❌ Modifying configuration without understanding Frozen settings behavior
 - ❌ Adding dependencies without checking THIRD_PARTY_NOTICES.md
-- ❌ Implementing features without cross-referencing capability modules
+- ❌ Implementing features without checking affected modules and tests
 - ❌ Breaking existing architecture patterns (e.g., replacing Pydantic with non-type-safe alternatives)
 
 ---
@@ -150,8 +146,6 @@ grep -n "auth_enabled\|api_key" /memories/repo/workspace-structure.md
 | ------ | --------- | ----------------- |
 | `/memories/repo/workspace-structure.md` | Monorepo layout, folder hierarchy | Before understanding architecture |
 | `/memories/repo/tech-stack.md` | Tech stack, frameworks, tools | Before coding or deployment |
-| `/capabilities/backend-prerequisite-management/spec.md` | Backend prerequisite handling | Before managing backend prerequisites |
-| `/capabilities/backend-synthesis/spec.md` | Backend synthesis patterns | Before implementing TTS synthesis |
 | `THIRD_PARTY_NOTICES.md` | Dependency audit trail | Before adding new dependencies |
 
 ---
@@ -194,7 +188,7 @@ Skipping memory consultation can lead to:
 - ❌ Breaking existing monorepo structure
 - ❌ Using wrong tech stack (e.g., mixing Python in frontend)
 - ❌ Violating licensing requirements
-- ❌ Missing feature capability boundaries
+- ❌ Missing affected module boundaries
 - ❌ Ignoring Pydantic validation requirements
 
 ### Warning 2: Memory Evolves With Project
@@ -203,7 +197,7 @@ The memory system is maintained by human developers:
 
 - Review `/memories/repo/` before major refactors
 - Check for updated technology constraints (Python 3.10-3.13)
-- Monitor capability module changes over time
+- Review affected modules when behavior spans multiple layers
 
 ---
 
@@ -215,7 +209,7 @@ The memory system is maintained by human developers:
 | ----------- | ---------------------- | ------------------- |
 | Architecture Awareness | References `workspace-structure.md` | Correct monorepo path usage |
 | Tech Stack Alignment | Reviews `tech-stack.md` | FastAPI patterns + Pydantic validation |
-| Feature Boundaries | Checks `capabilities/*/spec.md` | Respects feature module boundaries |
+| Scope Control | Checks affected call sites and tests | Respects feature module boundaries |
 | Security/License | Reads `THIRD_PARTY_NOTICES.md` | Proper dependency auditing |
 
 ---

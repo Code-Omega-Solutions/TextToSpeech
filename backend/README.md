@@ -307,8 +307,8 @@ qualified before enablement. Offline model environment flags prevent supported
 libraries' automatic fetching, but a reviewed launcher must itself prohibit
 downloads; this is not network sandboxing.
 
-See [feature 007](../specs/007-fish-backend-enablement/plan.md) for the separation
-between implemented policy and pending model/reference/native deployment gates.
+The implemented policy remains distinct from pending model, reference, and
+native deployment gates.
 
 For documentation-only distribution and local asset preparation, see
 [Prepare private Fish voice references](voice-preparation.md). The optional
@@ -332,7 +332,9 @@ project-owned material. Its use, rights to recovered source, third-party
 notices, and release history require separate legal, ownership, and source-rights
 review. A clean dependency audit does not clear recovered source or the
 separately published frontend image. The custom license is not an OSI-approved
-standard license; its presence does not authorize release. See the
-[third-party notices](../THIRD_PARTY_NOTICES.md), [source offer](../SOURCE_OFFER.md),
-and [feature specification](../specs/001-macos-backend/spec.md) for the
-separate inventory and proposed gates.
+standard license; its presence does not authorize release. Review the reachable
+history before release; legal approval, rights to recovered materials, native
+qualification, and deployment/release authorization remain separate gates.
+See the [third-party notices](../THIRD_PARTY_NOTICES.md) and
+[source offer](../SOURCE_OFFER.md) for the distribution inventory and source
+fulfillment requirements.

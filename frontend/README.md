@@ -311,8 +311,8 @@ connected after success; it does not poll health continuously. No frontend text
 storage, telemetry, external fonts, or remote assets are introduced. The frontend
 does not determine the backend's own storage/logging policy.
 
-The recovered backend baseline is in `../backend`; its current behavior is
-documented in the [backend living spec](../capabilities/backend-synthesis/backend-synthesis.spec.md).
+The recovered backend baseline is in `../backend`; see its
+[documentation](../backend/README.md) for current behavior.
 The backend requires a bearer credential by default. Both frontend proxies
 replace the upstream authorization header with their server-side credential;
 they do not authenticate browser users. Keep that distinction explicit.

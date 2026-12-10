@@ -17,8 +17,7 @@ The memory system (`/memories/repo/`) contains critical context about:
 1. **Workspace Structure**: Monorepo with backend/ (Python), frontend/ (TypeScript/Vite), and service/ (macOS plist)
 2. **Technology Stack**: FastAPI/Pydantic (backend), Vite/TypeScript/Tailwind (frontend), Pytest/Jest testing
 3. **Architecture Patterns**: Clean code, SOLID principles, modular separation of concerns
-4. **Feature Capabilities**: 9 modules documented in `/capabilities/` directory
-5. **Configuration Files**: `living-specs.yml`, `compose.yaml`, `THIRD_PARTY_NOTICES.md`
+4. **Configuration Files**: `compose.yaml`, `THIRD_PARTY_NOTICES.md`
 
 ### The Memory Consultation Workflow
 
@@ -56,11 +55,9 @@ graph TB
 - Confirm Vite + TypeScript patterns for frontend development
 - Understand Docker Compose orchestration requirements
 
-### Step 3: Check Feature Capabilities
+### Step 3: Review Affected Implementation
 
-- Review `/capabilities/` directory structure
-- Identify relevant module from the 9 capabilities
-- Cross-reference with `specs/` living specifications
+- Inspect the affected frontend implementation and focused tests
 
 ### Step 4: Preserve Licenses & Security
 
@@ -120,7 +117,7 @@ cat /memories/repo/workspace-structure.md | grep -A10 "tests"
 - ❌ Creating new API endpoints without reviewing routers.py structure
 - ❌ Adding TypeScript files without checking package.json dependencies
 - ❌ Modifying configuration without understanding FastAPI/Vite patterns
-- ❌ Implementing features without cross-referencing capability modules
+- ❌ Implementing features without checking affected modules and tests
 
 ---
 
@@ -130,8 +127,6 @@ cat /memories/repo/workspace-structure.md | grep -A10 "tests"
 | ------ | --------- | ----------------- |
 | `/memories/repo/workspace-structure.md` | Monorepo layout, folder hierarchy | Before understanding architecture |
 | `/memories/repo/tech-stack.md` | Tech stack, frameworks, tools | Before coding or deployment |
-| `/capabilities/*/spec.md` | Feature capabilities | Before implementing features |
-| `specs/README.md` | Living specs index | Before designing new features |
 | `THIRD_PARTY_NOTICES.md` | Dependency audit trail | Before adding new dependencies |
 
 ---
@@ -172,7 +167,7 @@ Skipping memory consultation can lead to:
 - ❌ Breaking existing monorepo structure
 - ❌ Using wrong tech stack (e.g., mixing Python in frontend)
 - ❌ Violating licensing requirements
-- ❌ Missing feature capability boundaries
+- ❌ Missing affected module boundaries
 
 ### Warning 2: Memory Evolves With Project
 
@@ -180,7 +175,7 @@ The memory system is maintained by human developers:
 
 - Review `/memories/repo/` before major refactors
 - Check for updated technology constraints
-- Monitor capability module changes over time
+- Review affected modules when behavior spans multiple layers
 
 ---
 
@@ -192,7 +187,7 @@ The memory system is maintained by human developers:
 | ----------- | ---------------------- | ------------------- |
 | Architecture Awareness | References `workspace-structure.md` | Correct monorepo path usage |
 | Tech Stack Alignment | Reviews `tech-stack.md` | FastAPI patterns (backend) or Vite/TS (frontend) |
-| Feature Boundaries | Checks `capabilities/*/spec.md` | Respects feature module boundaries |
+| Scope Control | Checks affected call sites and tests | Respects feature module boundaries |
 | Security/License | Reads `THIRD_PARTY_NOTICES.md` | Proper dependency auditing |
 
 ---
@@ -230,7 +225,7 @@ The memory system is maintained by human developers:
 
 ```bash
 tree -L1 -d /home/pgfeller/Documents/GitHub/TextToSpeech/
-# Output: backend/ frontend/ service/ tests/ docker/ capabilities/ specs/
+# Output: backend/ frontend/ service/ tests/ docker/
 ```
 
 ---

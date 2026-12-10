@@ -63,9 +63,6 @@ class LicenseIntegrityTests(unittest.TestCase):
         backend_readme = " ".join(
             (ROOT / "backend/README.md").read_text(encoding="utf-8").split()
         )
-        specs_readme = " ".join(
-            (ROOT / "specs/README.md").read_text(encoding="utf-8").split()
-        )
         notice_text = " ".join(
             (ROOT / "THIRD_PARTY_NOTICES.md")
             .read_text(encoding="utf-8")
@@ -75,9 +72,9 @@ class LicenseIntegrityTests(unittest.TestCase):
         self.assert_text_contains("not evidence of native macOS qualification", backend_readme)
         self.assert_text_contains("does not authorize release", backend_readme)
         self.assert_text_contains("rights to recovered source", backend_readme)
-        self.assert_text_contains("reachable history", specs_readme)
-        self.assert_text_contains("legal approval", specs_readme)
-        self.assert_text_contains("recovered-source rights", specs_readme)
+        self.assert_text_contains("reachable history before release", backend_readme)
+        self.assert_text_contains("legal approval", backend_readme)
+        self.assert_text_contains("rights to recovered materials", backend_readme)
         self.assert_text_contains("cannot recall copies already downloaded", notice_text)
         self.assert_text_contains("not legal advice", notice_text)
 

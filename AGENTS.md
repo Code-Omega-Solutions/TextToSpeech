@@ -21,8 +21,7 @@ The memory system (`/memories/repo/`) contains critical context about:
    - Frontend: Vite/TypeScript/Tailwind, Jest + Playwright E2E testing
    - Service: macOS plist configuration
 3. **Architecture Patterns**: Clean code, SOLID principles, modular separation of concerns
-4. **Feature Capabilities**: 9 modules including backend-prerequisite-management, speech-generation, accessibility-a11y
-5. **Configuration Files**: `living-specs.yml`, `compose.yaml`, `THIRD_PARTY_NOTICES.md`
+4. **Configuration Files**: `compose.yaml`, `THIRD_PARTY_NOTICES.md`
 
 ### The Memory Consultation Workflow
 
@@ -32,7 +31,7 @@ graphTB
     
     B --> C{Review workspace-structure.md}
     B --> D{Review tech-stack.md}
-    B --> E{Check capability specs in /capabilities/}
+    B --> E{Review affected implementation and tests}
     B --> F{Review licensing requirements}
     
     C --> G1{Maintain Monorepo Structure}
@@ -68,11 +67,9 @@ graphTB
 - Confirm Vite + TypeScript patterns for **frontend** layer only
 - Understand Docker Compose orchestration requirements for multi-container deployment
 
-### Step 3: Check Feature Capabilities & Living Specs
+### Step 3: Review Affected Implementation
 
-- Review `/capabilities/` directory structure (9 modules total)
-- Identify relevant module(s) from the 9 capabilities
-- Cross-reference with `specs/README.md` for living specification index
+- Inspect the implementation and focused tests in the affected layer(s)
 - **Critical**: Determine if feature touches backend, frontend, or both layers
 
 ### Step 4: Preserve Licenses & Security Requirements
@@ -224,7 +221,7 @@ if "integration" in task.lower() or "cross-layer" in task.lower():
 - ❌ Break existing monorepo structure in backend/ or frontend/ directories
 - ❌ Use wrong tech stack (e.g., Python code in frontend layer)
 - ❌ Violate licensing requirements in THIRD_PARTY_NOTICES.md
-- ❌ Ignore feature capability boundaries from /capabilities/ directory
+- ❌ Ignore cross-layer dependencies and affected tests
 
 ---
 
@@ -234,11 +231,6 @@ if "integration" in task.lower() or "cross-layer" in task.lower():
 | ------ | --------- | ----------------- | ------------------- |
 | `/memories/repo/workspace-structure.md` | Monorepo layout, folder hierarchy | Before understanding architecture | **All layers** |
 | `/memories/repo/tech-stack.md` | Tech stack, frameworks, tools | Before coding or deployment | **All layers** |
-| `/capabilities/backend-prerequisite-management/spec.md` | Backend prerequisite handling | Before backend prerequisite tasks | Backend |
-| `/capabilities/backend-synthesis/spec.md` | Backend synthesis patterns | Before TTS synthesis work | Backend |
-| `/capabilities/frontend-image-publishing/spec.md` | Frontend publishing workflows | Before frontend deploy tasks | Frontend |
-| `/capabilities/project-licensing.spec.md` | Licensing requirements | Before licensing decisions | **All layers** |
-
 ---
 
 ## 📌 Monorepo-Specific Memory Execution Template
@@ -264,9 +256,7 @@ tech_info = memory + "/tech-stack.md"
 # - Backend: Python version, FastAPI patterns, Pydantic validation
 # - Frontend: Vite configuration, TypeScript modules, Tailwind classes
 
-# Check capability boundaries
-capabilities_dir = "/capabilities/"
-spec_files = [f for f in capabilities_dir if f.endswith(".md")]
+# Inspect the implementation and tests for each affected layer
 ```
 
 **Step 2: Memory-Based Decision (Integrated)**
@@ -276,7 +266,7 @@ Based on reviewed files, synthesize decision across ALL affected layers. Documen
 
 - ✅ Does this maintain monorepo structure?
 - ✅ Are tech stack patterns consistent within each layer?
-- ✅ Have capability boundaries been respected?
+- ✅ Have cross-layer dependencies and affected tests been checked?
 - ✅ Will cross-layer dependencies be handled correctly?
 
 **Step 3: Execute with Memory Context**
@@ -301,7 +291,7 @@ The memory system is maintained by human developers:
 
 - Review `/memories/repo/` before major monorepo refactors
 - Check for updated technology constraints per layer
-- Monitor capability module changes (new features may span multiple layers)
+- Review affected modules and tests when new features span multiple layers
 
 ### Warning 3: Cross-Layer Dependencies Require Careful Analysis
 
@@ -322,7 +312,7 @@ When modifying code in one layer affects another:
 | ----------- | ---------------------- | ------------------- | --------------- |
 | **Architecture Awareness** | References `workspace-structure.md` | Correct monorepo path usage | **All layers** |
 | **Tech Stack Alignment** | Reviews `tech-stack.md` | FastAPI patterns (backend) OR Vite/TS (frontend) | Layer-specific |
-| **Feature Boundaries** | Checks `/capabilities/*/spec.md` | Respects feature module boundaries | Cross-layer if needed |
+| **Scope Control** | Checks affected call sites and tests | Avoids unrelated changes | Cross-layer if needed |
 | **Security/License** | Reads `THIRD_PARTY_NOTICES.md` | Proper dependency auditing | **All layers** |
 | **Docker Consistency** | Review `compose.yaml` | Correct multi-container orchestration | Deployment layer |
 
@@ -370,7 +360,7 @@ def monorepo_memory_query(query):
 
 ```bash
 tree -L1 /home/pgfeller/Documents/GitHub/TextToSpeech/
-# Output: backend/ frontend/ service/ tests/ docker/ capabilities/ specs/
+# Output: backend/ frontend/ service/ tests/ docker/
 
 tree -L2 /home/pgfeller/Documents/GitHub/TextToSpeech/backend/
 # Output:

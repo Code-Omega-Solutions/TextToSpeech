@@ -206,7 +206,6 @@ not copied into repositories or replaced by another key.
 
 Creating the companion repository does not enable Fish, approve a voice,
 authorize a deployment, or qualify native memory/latency/quality. Follow
-[the runtime policy](README.md#opt-in-headroom-first-native-fallback) and
-[feature 007's qualification procedure](../specs/007-fish-backend-enablement/quickstart.md)
-only after the remaining gates and deployment authorization are satisfied.
+[the runtime policy](README.md#opt-in-headroom-first-native-fallback) only
+after the remaining gates and deployment authorization are satisfied.
 Preserve production and language-correct native `say` fallback independently.

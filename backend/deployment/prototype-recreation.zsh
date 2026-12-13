@@ -59,17 +59,18 @@ assert_regular_file() {
 }
 
 assert_plist_label() {
-  path="$1"
-  expected="$2"
+  local plist_path="$1"
+  local expected="$2"
+  local label
   label="$(
     if command -v plutil >/dev/null 2>&1; then
-      plutil -extract Label raw -o - "$path" 2>/dev/null || :
+      plutil -extract Label raw -o - "$plist_path" 2>/dev/null || :
     fi
   )"
   if [ -z "$label" ]; then
     label="$(
       sed -n '/<key>Label<\/key>/{n;s#^[[:space:]]*<string>\([^<]*\)</string>.*#\1#p;}' \
-        "$path"
+        "$plist_path"
     )"
   fi
   [ "$label" = "$expected" ] || {

@@ -59,14 +59,14 @@ write_fake_launchctl() {
 }
 
 write_plist() {
-  local path="$1"
+  local plist_path="$1"
   local label="$2"
-  print -r -- '<?xml version="1.0" encoding="UTF-8"?>' > "$path"
-  print -r -- '<plist version="1.0"><dict>' >> "$path"
-  print -r -- '<key>Label</key>' >> "$path"
-  print -r -- '<string>'"$label"'</string>' >> "$path"
-  print -r -- '</dict></plist>' >> "$path"
-  chmod 600 "$path"
+  print -r -- '<?xml version="1.0" encoding="UTF-8"?>' > "$plist_path"
+  print -r -- '<plist version="1.0"><dict>' >> "$plist_path"
+  print -r -- '<key>Label</key>' >> "$plist_path"
+  print -r -- '<string>'"$label"'</string>' >> "$plist_path"
+  print -r -- '</dict></plist>' >> "$plist_path"
+  chmod 600 "$plist_path"
 }
 
 file_mode() {

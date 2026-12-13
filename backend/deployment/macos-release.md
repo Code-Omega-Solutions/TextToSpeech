@@ -60,9 +60,11 @@ quarantined.
 ## Prepare the cutover
 
 1. Create a private backup directory under the release root with mode `0700`.
-   Copy the existing production, prototype, and Phonon/Ollama plists into it
-   with mode `0600`. Include the full commit SHA and timestamp in the directory
-   name. Do not back up credential contents, model data, or generated audio.
+   Copy the current production and Phonon/Ollama plists into it with mode
+   `0600`. If the prototype plist is still in `LaunchAgents`, copy it too; if
+   it is already quarantined, leave its existing private backup untouched.
+   Include the full commit SHA and timestamp in the directory name. Do not
+   back up credential contents, model data, or generated audio.
 2. Prepare a replacement for the production plist without changing its label.
    Set `ProgramArguments` to the new environment's Python and `-m app.main`,
    set `WorkingDirectory` to the staged release's `backend/`, and preserve the
@@ -83,24 +85,30 @@ quarantined.
 
 ## Cut over and verify
 
-1. Disable and boot out only
-   `gui/$(id -u)/com.example.private-speech-studio-prototype` and
-   `gui/$(id -u)/com.example.private-speech-studio-phonon`. Use bounded waits
-   and confirm both exact labels are absent before proceeding. Move only their
-   plists to the private backup directory with a `.quarantined` suffix (not
+1. Keep
+   `gui/$(id -u)/com.example.private-speech-studio-prototype` disabled and
+   absent. If it is unexpectedly loaded, disable and boot out only that exact
+   label, then use a bounded wait. Move its plist only if it remains in
+   `LaunchAgents`; otherwise leave the existing quarantine and backup
+   untouched.
+2. Disable and boot out only
+   `gui/$(id -u)/com.example.private-speech-studio-phonon`. Use a bounded wait
+   and confirm that exact label is absent before proceeding. Move only its
+   plist to the private backup directory with a `.quarantined` suffix (not
    `.plist`). Do not stop or alter the UI proxy, or delete Ollama/model data.
-2. If the production label is disabled, enable only
-   `gui/$(id -u)/com.codeomega.texttospeech`. Bootstrap the validated
-   production plist and wait up to 30 seconds for that exact label to report a
+3. Boot out the existing
+   `gui/$(id -u)/com.codeomega.texttospeech` and wait for that exact label to
+   disappear. If the label is disabled, enable only that exact label. Bootstrap
+   the validated production plist and wait up to 30 seconds for it to report a
    running PID and for the port-8000 listener to appear. Verify the listener
    process uses the new release's Python environment; do not assume the socket
    is ready as soon as launchd registers the label. Stop if the label does not
    run or the listener cannot bind within the bound.
-3. Verify that the port-8000 listener belongs to the new release's Python
+4. Verify that the port-8000 listener belongs to the new release's Python
    environment, then check `/healthz` and `/readyz`. Repeat the
    unauthenticated-rejection and authenticated synthetic WAV checks through
    loopback. Confirm the UI proxy still targets `127.0.0.1:8000`.
-4. Record the full deployed SHA, readiness and smoke-check outcomes, and
+5. Record the full deployed SHA, readiness and smoke-check outcomes, and
    private backup directory. Do not record credentials, private model paths,
    request text other than the synthetic probe, or generated audio.
 

@@ -89,7 +89,7 @@ run_case() {
   local backend_plist="$case_root/com.example.private-speech-studio-backend.plist"
   local ui_plist="$case_root/com.example.private-speech-studio-ui.plist"
   local verifier="$case_root/verify.sh"
-  local original_backend original_ui result
+  local original_backend original_ui original_path result
 
   mkdir -p "$case_root"
   write_plist "$backend_plist" "com.example.private-speech-studio-prototype"
@@ -114,6 +114,7 @@ run_case() {
 
   local attempt
   local attempts=1
+  original_path="$PATH"
   [ "$verifier_exit" -eq 0 ] || attempts=2
   attempt=1
   while [ "$attempt" -le "$attempts" ]; do
@@ -131,6 +132,7 @@ run_case() {
       VERIFY_SCRIPT="$verifier" \
       zsh "$RECREATION_SCRIPT"
     result=$?
+    export PATH="$original_path"
     set -e
 
     if [ "$verifier_exit" -eq 0 ]; then

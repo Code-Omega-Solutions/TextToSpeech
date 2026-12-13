@@ -4,6 +4,9 @@ This directory contains the recovered Python backend and its mocked tests.
 There are no checked-in virtual environments, credentials, runtime data, or
 host-specific launch scripts. Recovery and these setup helpers do not authorize
 changing a running service, registering a new one, or publishing a release.
+For an explicitly authorized release to the existing macOS deployment, follow
+the [macOS backend release procedure](deployment/macos-release.md); deployment
+authorization and native qualification remain separate gates.
 
 ## Requirements and clean-checkout setup
 

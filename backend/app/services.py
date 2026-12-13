@@ -30,6 +30,7 @@ from app.voices import (
     resolve_voice,
     voice_available,
 )
+from app.markdown_preprocessing import preprocess_text_for_tts
 _SENTENCE_PAUSE_SECONDS = 0.4
 _PARAGRAPH_PAUSE_SECONDS = 1.2
 _MAX_SPEECH_SEGMENTS = 100
@@ -293,6 +294,8 @@ class SpeechService:
         voice: str | None = None,
         deadline: float | None = None,
     ) -> SynthesisResult:
+        # Preprocess text to convert markdown to plain text for TTS compatibility
+        text = preprocess_text_for_tts(text)
         selected_backend = backend or self.settings.default_backend
         if selected_backend == "vibevoice":
             raise SynthesisUnavailable

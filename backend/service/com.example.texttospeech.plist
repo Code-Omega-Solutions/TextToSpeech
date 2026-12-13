@@ -20,8 +20,12 @@
 		<string>&lt;USER_HOME&gt;/.config/texttospeech/api-key</string>
 		<key>TTS_AUTH_ENABLED</key>
 		<string>true</string>
+		<key>TTS_DEFAULT_BACKEND</key>
+		<string>macos-say</string>
 		<key>TTS_HOST</key>
 		<string>127.0.0.1</string>
+		<key>TTS_PHONON_ENABLED</key>
+		<string>false</string>
 	</dict>
 	<key>RunAtLoad</key>
 	<false/>

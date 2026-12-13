@@ -11,15 +11,18 @@ firewall restricts access.
 
 - Production backend: `com.codeomega.texttospeech`
 - Prototype backend being retired: `com.example.private-speech-studio-prototype`
+- Phonon/Ollama service to disable: `com.example.private-speech-studio-phonon`
 - Release root: `$HOME/.local/share/texttospeech/releases`
 - Environment root: `$HOME/.local/share/texttospeech/environments`
 - Production port: `8000`
 
-Only replace the backend. Preserve the existing UI proxy, Phonon/Ollama service,
-credential files, model assets, and all other data. The UI proxy uses
-`127.0.0.1:8000` and should continue to reach the production backend after
-cutover. The prototype's source and runtime files are retained for rollback;
-retire its launch agent and quarantine its plist rather than deleting them.
+Only replace the backend. Preserve the existing UI proxy, credential files,
+Ollama installation and model assets, and all other data. Disable the
+Phonon/Ollama launch agent and quarantine its plist; do not delete its runtime
+data. The UI proxy uses `127.0.0.1:8000` and should continue to reach the
+production backend after cutover. The prototype's source and runtime files are
+retained for later cleanup; keep its launch agent disabled and plist
+quarantined.
 
 ## Prepare and qualify a release
 
@@ -57,17 +60,18 @@ retire its launch agent and quarantine its plist rather than deleting them.
 ## Prepare the cutover
 
 1. Create a private backup directory under the release root with mode `0700`.
-   Copy the existing production and prototype plists into it with mode `0600`.
-   Include the full commit SHA and timestamp in the directory name. Do not
-   back up credential contents, model data, or generated audio.
+   Copy the existing production, prototype, and Phonon/Ollama plists into it
+   with mode `0600`. Include the full commit SHA and timestamp in the directory
+   name. Do not back up credential contents, model data, or generated audio.
 2. Prepare a replacement for the production plist without changing its label.
    Set `ProgramArguments` to the new environment's Python and `-m app.main`,
    set `WorkingDirectory` to the staged release's `backend/`, and preserve the
    existing protected `TTS_API_KEY_FILE`, `PATH`, and verified FFmpeg setting.
    Require `TTS_AUTH_ENABLED=true`, `TTS_DEFAULT_BACKEND=macos-say`,
-   `TTS_HOST=0.0.0.0`, and `TTS_PORT=8000`. Remove obsolete
-   `TTS_VIBEVOICE_*`, `HF_HOME`, and `HF_HUB_CACHE` entries; do not enable
-   Phonon or introduce model/voice approvals as part of this release.
+   `TTS_PHONON_ENABLED=false`, `TTS_HOST=0.0.0.0`, and `TTS_PORT=8000`.
+   Remove `TTS_PHONON_SERVER_URL`, Phonon approval settings,
+   `TTS_VIBEVOICE_*`, `HF_HOME`, and `HF_HUB_CACHE` entries; do not introduce
+   model/voice approvals as part of this release.
 3. Keep `RunAtLoad` and `KeepAlive` enabled for the production service. Write
    the replacement atomically with owner-only permissions, then validate it
    with `plutil -lint` and inspect only its label, executable path, working
@@ -80,10 +84,11 @@ retire its launch agent and quarantine its plist rather than deleting them.
 ## Cut over and verify
 
 1. Disable and boot out only
-   `gui/$(id -u)/com.example.private-speech-studio-prototype`. Use a bounded
-   wait and confirm that exact label is absent before proceeding. Move only
-   its plist to the private backup directory with a `.quarantined` suffix
-   (not `.plist`). Do not stop or alter the UI or Phonon/Ollama labels.
+   `gui/$(id -u)/com.example.private-speech-studio-prototype` and
+   `gui/$(id -u)/com.example.private-speech-studio-phonon`. Use bounded waits
+   and confirm both exact labels are absent before proceeding. Move only their
+   plists to the private backup directory with a `.quarantined` suffix (not
+   `.plist`). Do not stop or alter the UI proxy, or delete Ollama/model data.
 2. If the production label is disabled, enable only
    `gui/$(id -u)/com.codeomega.texttospeech`. Bootstrap the validated
    production plist and wait up to 30 seconds for that exact label to report a
@@ -101,15 +106,15 @@ retire its launch agent and quarantine its plist rather than deleting them.
 
 ## Rollback
 
-On any failed check, stop the cutover. Boot out only the new production label,
-restore its original plist from the private backup, and leave the old
-prototype files and plist backup untouched. Restore the prototype plist from
-the backup to its original LaunchAgents path, enable only its exact label,
-bootstrap it, and wait for that label and its listener to return. Confirm
-`/readyz` before declaring rollback complete. If any exact-label wait or
-restore fails, stop and report the remaining service state; never use a
-wildcard, broad `kill`, or port-only process termination.
+On any failed check, stop the cutover. Boot out only the new production label
+and restore its previous plist from the private backup, explicitly retaining
+`TTS_PHONON_ENABLED=false`. Do not restore or re-enable the prototype or
+Phonon/Ollama launch agents. Confirm `/readyz` before declaring rollback
+complete. If any exact-label wait or restore fails, stop and report the
+remaining service state; never use a wildcard, broad `kill`, or port-only
+process termination.
 
-After a successful deployment, keep the prototype label disabled and its plist
-quarantined for the agreed rollback window. Remove neither its data nor the
-backup until an operator separately authorizes cleanup.
+After a successful deployment, keep the prototype and Phonon/Ollama labels
+disabled and their plists quarantined for the agreed rollback window. Remove
+neither their data nor the backup until an operator separately authorizes
+cleanup.

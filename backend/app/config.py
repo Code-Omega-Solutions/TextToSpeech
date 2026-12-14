@@ -247,7 +247,8 @@ class PhononApproval:
         )
 
 
-_PHONON_LANGUAGES = {"en-US", "de-DE"}
+_PHONON_REQUIRED_LANGUAGES = {"en-US", "de-DE"}
+_PHONON_LANGUAGES = _PHONON_REQUIRED_LANGUAGES | {"en-GB"}
 _PHONON_APPROVAL_MAX_BYTES = 64 * 1024
 
 
@@ -282,12 +283,18 @@ def load_phonon_approval(path: str | None) -> PhononApproval | None:
         ):
             return None
         document = json.loads(candidate.read_text(encoding="utf-8"))
+        if not isinstance(document, dict):
+            return None
+        model_records = document.get("models")
+        voice_records = document.get("voices")
         if (
-            not isinstance(document, dict)
-            or document.get("status") != "approved"
+            document.get("status") != "approved"
             or document.get("intended_use") != "private-noncommercial"
-            or set(document.get("models", {})) != _PHONON_LANGUAGES
-            or set(document.get("voices", {})) != _PHONON_LANGUAGES
+            or not isinstance(model_records, dict)
+            or not isinstance(voice_records, dict)
+            or not _PHONON_REQUIRED_LANGUAGES.issubset(model_records)
+            or not set(model_records).issubset(_PHONON_LANGUAGES)
+            or set(voice_records) != set(model_records)
         ):
             return None
 
@@ -295,9 +302,8 @@ def load_phonon_approval(path: str | None) -> PhononApproval | None:
         digests: dict[str, str] = {}
         voices: dict[str, tuple[str, ...]] = {}
         defaults: dict[str, str] = {}
-        for language in _PHONON_LANGUAGES:
-            model_record = document["models"][language]
-            voice_record = document["voices"][language]
+        for language, model_record in model_records.items():
+            voice_record = voice_records[language]
             if (
                 not isinstance(model_record, dict)
                 or not isinstance(model_record.get("tag"), str)

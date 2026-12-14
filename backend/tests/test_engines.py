@@ -119,10 +119,11 @@ def test_phonon_catalog_uses_only_explicitly_approved_fixture_voices(settings_fa
     assert phonon_info == {
         "id": "phonon",
         "available": True,
-        "languages": ["en-US", "de-DE"],
+        "languages": ["en-US", "de-DE", "en-GB"],
         "voices": {
             "de-DE": ["fixture-de-voice"],
             "en-US": ["fixture-en-voice"],
+            "en-GB": ["fixture-uk-voice"],
         },
     }
 

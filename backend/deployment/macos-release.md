@@ -5,21 +5,29 @@ host. It is not a general-purpose installer. The operator must explicitly
 authorize each deployment and confirm that the network boundary is trusted.
 The backend binds to all interfaces in this deployment; bearer authentication
 does not encrypt traffic. Do not proceed unless an external trusted network or
-firewall restricts access.
+firewall restricts access. This native-only procedure keeps Phonon disabled;
+the separately authorized activation procedure is
+[phonon-enablement.md](phonon-enablement.md).
 
 ## Service identities and scope
 
 - Production backend: `com.codeomega.texttospeech`
 - Prototype backend being retired: `com.example.private-speech-studio-prototype`
+- Legacy custom Ollama server agent to quarantine for native-only deployments:
+  `com.example.private-speech-studio-phonon`
+- Vendor-managed Ollama agent, left untouched by this procedure:
+  `com.ollama.ollama`
 - Release root: `$HOME/.local/share/texttospeech/releases`
 - Environment root: `$HOME/.local/share/texttospeech/environments`
 - Production port: `8000`
 
-Only replace the backend. Preserve the existing UI proxy, Phonon/Ollama service,
-credential files, model assets, and all other data. The UI proxy uses
-`127.0.0.1:8000` and should continue to reach the production backend after
-cutover. The prototype's source and runtime files are retained for rollback;
-retire its launch agent and quarantine its plist rather than deleting them.
+Only replace the backend. Preserve the existing UI proxy, credential files,
+Ollama installation and model assets, and all other data. For this native-only
+procedure, disable and quarantine only the legacy custom Ollama launch agent;
+do not delete model data or stop/rename the vendor-managed Ollama service.
+The UI proxy uses `127.0.0.1:8000` and should continue to reach the production
+backend after cutover. The prototype's source and runtime files are retained
+for later cleanup; keep its launch agent disabled and plist quarantined.
 
 ## Prepare and qualify a release
 
@@ -57,7 +65,10 @@ retire its launch agent and quarantine its plist rather than deleting them.
 ## Prepare the cutover
 
 1. Create a private backup directory under the release root with mode `0700`.
-   Copy the existing production and prototype plists into it with mode `0600`.
+   Copy the current production and legacy custom Ollama plists into it with
+   mode `0600`. If the prototype plist is still in `LaunchAgents`, copy it
+   too; if it is already quarantined, leave its existing private backup
+   untouched. Do not copy or modify the vendor-managed Ollama plist.
    Include the full commit SHA and timestamp in the directory name. Do not
    back up credential contents, model data, or generated audio.
 2. Prepare a replacement for the production plist without changing its label.
@@ -65,9 +76,10 @@ retire its launch agent and quarantine its plist rather than deleting them.
    set `WorkingDirectory` to the staged release's `backend/`, and preserve the
    existing protected `TTS_API_KEY_FILE`, `PATH`, and verified FFmpeg setting.
    Require `TTS_AUTH_ENABLED=true`, `TTS_DEFAULT_BACKEND=macos-say`,
-   `TTS_HOST=0.0.0.0`, and `TTS_PORT=8000`. Remove obsolete
-   `TTS_VIBEVOICE_*`, `HF_HOME`, and `HF_HUB_CACHE` entries; do not enable
-   Phonon or introduce model/voice approvals as part of this release.
+   `TTS_PHONON_ENABLED=false`, `TTS_HOST=0.0.0.0`, and `TTS_PORT=8000`.
+   Remove `TTS_PHONON_SERVER_URL`, Phonon approval settings,
+   `TTS_VIBEVOICE_*`, `HF_HOME`, and `HF_HUB_CACHE` entries; do not introduce
+   model/voice approvals as part of this release.
 3. Keep `RunAtLoad` and `KeepAlive` enabled for the production service. Write
    the replacement atomically with owner-only permissions, then validate it
    with `plutil -lint` and inspect only its label, executable path, working
@@ -79,37 +91,49 @@ retire its launch agent and quarantine its plist rather than deleting them.
 
 ## Cut over and verify
 
-1. Disable and boot out only
-   `gui/$(id -u)/com.example.private-speech-studio-prototype`. Use a bounded
-   wait and confirm that exact label is absent before proceeding. Move only
-   its plist to the private backup directory with a `.quarantined` suffix
-   (not `.plist`). Do not stop or alter the UI or Phonon/Ollama labels.
-2. If the production label is disabled, enable only
-   `gui/$(id -u)/com.codeomega.texttospeech`. Bootstrap the validated
-   production plist and wait up to 30 seconds for that exact label to report a
-   running PID and for the port-8000 listener to appear. Verify the listener
-   process uses the new release's Python environment; do not assume the socket
-   is ready as soon as launchd registers the label. Stop if the label does not
-   run or the listener cannot bind within the bound.
-3. Verify that the port-8000 listener belongs to the new release's Python
-   environment, then check `/healthz` and `/readyz`. Repeat the
-   unauthenticated-rejection and authenticated synthetic WAV checks through
-   loopback. Confirm the UI proxy still targets `127.0.0.1:8000`.
-4. Record the full deployed SHA, readiness and smoke-check outcomes, and
+1. Keep
+   `gui/$(id -u)/com.example.private-speech-studio-prototype` disabled and
+   absent. If it is unexpectedly loaded, disable and boot out only that exact
+   label, then use a bounded wait. Move its plist only if it remains in
+   `LaunchAgents`; otherwise leave the existing quarantine and backup
+   untouched.
+2. Disable and boot out only
+   `gui/$(id -u)/com.example.private-speech-studio-phonon`. Use a bounded wait
+   and confirm that exact label is absent before proceeding. Move only its
+   plist to the private backup directory with a `.quarantined` suffix (not
+   `.plist`). Do not stop or alter the UI proxy, or delete Ollama/model data.
+3. Boot out the existing
+   `gui/$(id -u)/com.codeomega.texttospeech` and wait for that exact label to
+   disappear. If the label is disabled, enable only that exact label. Bootstrap
+   the validated production plist and wait up to 30 seconds for it to report a
+   running PID and for the port-8000 listener to appear. Require the launchd PID
+   to be the only PID listening on port 8000. Verify `ps -p <PID> -o command=`
+   contains `-m app.main`, and `lsof -a -p <PID> -d cwd` reports the staged
+   release's `backend/` directory. Do not compare the `ps` executable text to
+   the venv's `bin/python` path: macOS may display a different interpreter name
+   for that symlink, falsely rejecting a healthy listener. If a check fails,
+   report the failed predicate and numeric PIDs before rollback; do not suppress
+   the underlying check detail.
+4. With listener identity established in step 3, check `/healthz` and
+   `/readyz`. Repeat the unauthenticated-rejection and authenticated synthetic
+   WAV checks through loopback. Confirm the UI proxy still targets
+   `127.0.0.1:8000`.
+5. Record the full deployed SHA, readiness and smoke-check outcomes, and
    private backup directory. Do not record credentials, private model paths,
    request text other than the synthetic probe, or generated audio.
 
 ## Rollback
 
-On any failed check, stop the cutover. Boot out only the new production label,
-restore its original plist from the private backup, and leave the old
-prototype files and plist backup untouched. Restore the prototype plist from
-the backup to its original LaunchAgents path, enable only its exact label,
-bootstrap it, and wait for that label and its listener to return. Confirm
-`/readyz` before declaring rollback complete. If any exact-label wait or
-restore fails, stop and report the remaining service state; never use a
-wildcard, broad `kill`, or port-only process termination.
+On any failed check, stop the cutover. Boot out only the new production label
+and restore its previous plist from the private backup, explicitly retaining
+`TTS_PHONON_ENABLED=false`. Do not restore or re-enable the prototype or
+legacy custom Ollama launch agents. Confirm `/readyz` before declaring
+rollback complete. If any exact-label wait or restore fails, stop and report
+the remaining service state; never use a wildcard, broad `kill`, or port-only
+process termination.
 
-After a successful deployment, keep the prototype label disabled and its plist
-quarantined for the agreed rollback window. Remove neither its data nor the
-backup until an operator separately authorizes cleanup.
+After a successful native-only deployment, keep the prototype and legacy
+custom Ollama labels disabled and their plists quarantined for the agreed
+rollback window. Leave the vendor-managed Ollama service untouched. Remove
+neither model data nor the backup until an operator separately authorizes
+cleanup.

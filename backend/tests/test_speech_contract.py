@@ -14,6 +14,7 @@ from phonon_test_support import phonon_settings
         ("macos-say", "mp3", "en-US", None, "audio/mpeg"),
         ("macos-say", "wav", "de-DE", None, "audio/wav"),
         ("phonon", "mp3", "en-US", None, "audio/mpeg"),
+        ("phonon", "wav", "en-GB", None, "audio/wav"),
         ("phonon", "wav", "de-DE", None, "audio/wav"),
     ],
 )

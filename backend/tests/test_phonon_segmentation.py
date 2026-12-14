@@ -3,6 +3,7 @@ from __future__ import annotations
 from fastapi.testclient import TestClient
 
 from app.main import create_app
+from app.markdown_preprocessing import preprocess_text_for_tts
 from app.services import SynthesisResult
 from phonon_test_support import FakeOpener, FakeResponse, phonon_settings, request_payload
 
@@ -29,5 +30,5 @@ def test_long_request_is_segmented_without_omission_in_order(settings_factory, m
     assert response.status_code == 200
     assert len(segments) > 1
     assert all(len(segment) <= 4096 for segment in segments)
-    assert "".join(segments) == text
+    assert "".join(segments) == preprocess_text_for_tts(text)
     assert response.content == b"complete"

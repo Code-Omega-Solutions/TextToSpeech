@@ -14,18 +14,22 @@ def approved_phonon_profile() -> PhononApproval:
     return PhononApproval(
         models_by_language={
             "en-US": "fixture-model-en",
+            "en-GB": "fixture-model-en",
             "de-DE": "fixture-model-de",
         },
         model_digests_by_language={
             "en-US": MODEL_DIGESTS["fixture-model-en"],
+            "en-GB": MODEL_DIGESTS["fixture-model-en"],
             "de-DE": MODEL_DIGESTS["fixture-model-de"],
         },
         voices_by_language={
             "en-US": ("fixture-en-voice",),
+            "en-GB": ("fixture-uk-voice",),
             "de-DE": ("fixture-de-voice",),
         },
         default_voices_by_language={
             "en-US": "fixture-en-voice",
+            "en-GB": "fixture-uk-voice",
             "de-DE": "fixture-de-voice",
         },
     )

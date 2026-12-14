@@ -25,6 +25,7 @@ def tiny_pcm_wav(pcm=b"\x00\x00\x01\x00"):
     ("language", "voice", "model"),
     [
         ("en-US", "fixture-en-voice", "fixture-model-en"),
+        ("en-GB", "fixture-uk-voice", "fixture-model-en"),
         ("de-DE", "fixture-de-voice", "fixture-model-de"),
     ],
 )
@@ -69,6 +70,30 @@ def test_public_api_uses_only_approved_language_voice_and_model(
     payload = request_payload(opener.calls[0][0])
     assert payload["model"] == MODEL_DIGESTS[model].replace("sha256:", "sha256-", 1)
     assert payload["voice"] == voice
+
+
+def test_default_phonon_backend_handles_uk_english(settings_factory, monkeypatch):
+    settings = phonon_settings(settings_factory, default_backend="phonon")
+    app = create_app(settings)
+    opener = FakeOpener([FakeResponse(b"\x00\x00")])
+    app.state.speech_service.phonon_engine._opener = opener
+    monkeypatch.setattr(
+        app.state.speech_service,
+        "_transcode_wav",
+        lambda *_args, **_kwargs: SynthesisResult(
+            b"audio", "audio/wav", "speech.wav", actual_backend="phonon"
+        ),
+    )
+
+    response = TestClient(app).post(
+        "/v1/audio/speech",
+        json={"input": "A UK English request.", "language": "en-GB"},
+        headers={"Authorization": f"Bearer {settings.api_key}"},
+    )
+
+    assert response.status_code == 200
+    assert response.headers["x-speech-backend"] == "phonon"
+    assert request_payload(opener.calls[-1][0])["voice"] == "fixture-uk-voice"
 
 
 def test_unapproved_voice_is_unavailable_without_endpoint_call(settings_factory):

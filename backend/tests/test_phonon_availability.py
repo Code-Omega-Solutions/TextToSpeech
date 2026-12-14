@@ -63,7 +63,7 @@ def test_catalog_advertises_matching_installed_models(settings_factory):
     phonon = next(item for item in response.json()["engines"] if item["id"] == "phonon")
     assert response.status_code == 200
     assert phonon["available"] is True
-    assert set(phonon["languages"]) == {"en-US", "de-DE"}
+    assert set(phonon["languages"]) == {"en-US", "en-GB", "de-DE"}
     assert len(opener.tag_calls) == 1
     assert "sha256" not in response.text
 
@@ -141,8 +141,8 @@ def test_only_language_with_matching_model_is_advertised_and_usable(settings_fac
     catalog = client.get("/v1/audio/engines", headers=headers)
     phonon = next(item for item in catalog.json()["engines"] if item["id"] == "phonon")
     assert phonon["available"] is True
-    assert phonon["languages"] == ["en-US"]
-    assert list(phonon["voices"]) == ["en-US"]
+    assert phonon["languages"] == ["en-US", "en-GB"]
+    assert list(phonon["voices"]) == ["en-US", "en-GB"]
     english = client.post(
         "/v1/audio/speech", headers=headers,
         json={"input": "hello", "model": "phonon", "language": "en-US"},

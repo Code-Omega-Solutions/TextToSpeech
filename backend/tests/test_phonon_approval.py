@@ -39,10 +39,12 @@ def valid_approval_document():
         "intended_use": "private-noncommercial",
         "models": {
             "en-US": model("fixture-model-en"),
+            "en-GB": model("fixture-model-en"),
             "de-DE": model("fixture-model-de"),
         },
         "voices": {
             "en-US": voice("fixture-en-voice"),
+            "en-GB": voice("fixture-uk-voice"),
             "de-DE": voice("fixture-de-voice"),
         },
     }
@@ -57,7 +59,28 @@ def test_approval_loader_accepts_only_complete_operator_reviewed_fixture(tmp_pat
 
     assert approval is not None
     assert approval.models_by_language["en-US"] == "fixture-model-en"
+    assert approval.models_by_language["en-GB"] == "fixture-model-en"
+    assert approval.voices_by_language["en-GB"] == ("fixture-uk-voice",)
     assert approval.voices_by_language["de-DE"] == ("fixture-de-voice",)
+
+
+def test_approval_loader_accepts_existing_us_english_and_german_profile(tmp_path):
+    document = valid_approval_document()
+    document["models"].pop("en-GB")
+    document["voices"].pop("en-GB")
+    approval_file = tmp_path / "approval.json"
+    approval_file.write_text(json.dumps(document), encoding="utf-8")
+    approval_file.chmod(0o600)
+
+    assert load_phonon_approval(str(approval_file)) is not None
+
+
+def test_approval_loader_rejects_non_object_document(tmp_path):
+    approval_file = tmp_path / "approval.json"
+    approval_file.write_text("[]", encoding="utf-8")
+    approval_file.chmod(0o600)
+
+    assert load_phonon_approval(str(approval_file)) is None
 
 
 @pytest.mark.parametrize(

@@ -14,7 +14,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-def test_live_english_and_german_use_only_preapproved_installed_models(monkeypatch):
+def test_live_approved_languages_use_only_preapproved_installed_models(monkeypatch):
     settings = Settings.from_env()
     if not settings.phonon_enabled or settings.phonon_approval is None:
         pytest.skip("Phonon is not explicitly enabled with a reviewed approval record")
@@ -24,8 +24,7 @@ def test_live_english_and_german_use_only_preapproved_installed_models(monkeypat
     assert engine.is_available(), (
         "approved model identities must match installed metadata; this test never pulls assets"
     )
-    for language in ("en-US", "de-DE"):
-        voice = settings.phonon_approval.default_voices_by_language[language]
+    for language, voice in settings.phonon_approval.default_voices_by_language.items():
         pcm = engine.synthesize_pcm(
             "This is a short approved live qualification sample.",
             language,

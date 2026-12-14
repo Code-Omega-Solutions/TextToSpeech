@@ -191,7 +191,7 @@ class SpeechService:
                 ),
                 EngineRegistration(
                     descriptor=EngineDescriptor(
-                        "phonon", ("en-US", "de-DE"), {}
+                        "phonon", ("en-US", "de-DE", "en-GB"), {}
                     ),
                     enabled=lambda: settings.phonon_enabled,
                     ready=self._phonon_engine_ready,

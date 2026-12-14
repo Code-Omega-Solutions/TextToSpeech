@@ -5,24 +5,29 @@ host. It is not a general-purpose installer. The operator must explicitly
 authorize each deployment and confirm that the network boundary is trusted.
 The backend binds to all interfaces in this deployment; bearer authentication
 does not encrypt traffic. Do not proceed unless an external trusted network or
-firewall restricts access.
+firewall restricts access. This native-only procedure keeps Phonon disabled;
+the separately authorized activation procedure is
+[phonon-enablement.md](phonon-enablement.md).
 
 ## Service identities and scope
 
 - Production backend: `com.codeomega.texttospeech`
 - Prototype backend being retired: `com.example.private-speech-studio-prototype`
-- Phonon/Ollama service to disable: `com.example.private-speech-studio-phonon`
+- Legacy custom Ollama server agent to quarantine for native-only deployments:
+  `com.example.private-speech-studio-phonon`
+- Vendor-managed Ollama agent, left untouched by this procedure:
+  `com.ollama.ollama`
 - Release root: `$HOME/.local/share/texttospeech/releases`
 - Environment root: `$HOME/.local/share/texttospeech/environments`
 - Production port: `8000`
 
 Only replace the backend. Preserve the existing UI proxy, credential files,
-Ollama installation and model assets, and all other data. Disable the
-Phonon/Ollama launch agent and quarantine its plist; do not delete its runtime
-data. The UI proxy uses `127.0.0.1:8000` and should continue to reach the
-production backend after cutover. The prototype's source and runtime files are
-retained for later cleanup; keep its launch agent disabled and plist
-quarantined.
+Ollama installation and model assets, and all other data. For this native-only
+procedure, disable and quarantine only the legacy custom Ollama launch agent;
+do not delete model data or stop/rename the vendor-managed Ollama service.
+The UI proxy uses `127.0.0.1:8000` and should continue to reach the production
+backend after cutover. The prototype's source and runtime files are retained
+for later cleanup; keep its launch agent disabled and plist quarantined.
 
 ## Prepare and qualify a release
 
@@ -60,9 +65,10 @@ quarantined.
 ## Prepare the cutover
 
 1. Create a private backup directory under the release root with mode `0700`.
-   Copy the current production and Phonon/Ollama plists into it with mode
-   `0600`. If the prototype plist is still in `LaunchAgents`, copy it too; if
-   it is already quarantined, leave its existing private backup untouched.
+   Copy the current production and legacy custom Ollama plists into it with
+   mode `0600`. If the prototype plist is still in `LaunchAgents`, copy it
+   too; if it is already quarantined, leave its existing private backup
+   untouched. Do not copy or modify the vendor-managed Ollama plist.
    Include the full commit SHA and timestamp in the directory name. Do not
    back up credential contents, model data, or generated audio.
 2. Prepare a replacement for the production plist without changing its label.
@@ -117,12 +123,13 @@ quarantined.
 On any failed check, stop the cutover. Boot out only the new production label
 and restore its previous plist from the private backup, explicitly retaining
 `TTS_PHONON_ENABLED=false`. Do not restore or re-enable the prototype or
-Phonon/Ollama launch agents. Confirm `/readyz` before declaring rollback
-complete. If any exact-label wait or restore fails, stop and report the
-remaining service state; never use a wildcard, broad `kill`, or port-only
+legacy custom Ollama launch agents. Confirm `/readyz` before declaring
+rollback complete. If any exact-label wait or restore fails, stop and report
+the remaining service state; never use a wildcard, broad `kill`, or port-only
 process termination.
 
-After a successful deployment, keep the prototype and Phonon/Ollama labels
-disabled and their plists quarantined for the agreed rollback window. Remove
-neither their data nor the backup until an operator separately authorizes
+After a successful native-only deployment, keep the prototype and legacy
+custom Ollama labels disabled and their plists quarantined for the agreed
+rollback window. Leave the vendor-managed Ollama service untouched. Remove
+neither model data nor the backup until an operator separately authorizes
 cleanup.

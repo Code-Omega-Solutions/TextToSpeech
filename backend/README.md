@@ -168,18 +168,26 @@ incompatible service is unavailable; digest-addressed model manifests must
 already be present in its local store.
 
 The optional `TTS_PHONON_RUNTIME=ptts` mode runs the official `ptts` Python
-runtime in-process instead of calling Ollama. It requires an absolute
-`TTS_PHONON_MODEL_PATH` containing the local Phonon model files,
-`TTS_PHONON_MODEL_ID` pinned to an exact Hugging Face revision, and
-`TTS_PHONON_QUANT=q4k` or `q8`; do not set `TTS_PHONON_SERVER_URL` in this
-mode. `TTS_PHONON_THREADS` bounds the runtime's CPU thread count (default `4`).
-The approval record's English and German model tags must match the pinned
-model ID, and its digest must match the selected local quantized weight file.
-The runtime rejects symlinked or group/world-writable weights and checks their
-SHA-256 before engine discovery. Q4K GGUF is a supported official Gradium
-artifact; it is not an MLX model, and the repository does not convert weights.
-Keep gated-model credentials and model assets outside the repository. Review
-the exact checkpoint license and intended use before enabling either runtime.
+runtime in-process instead of calling Ollama. For one checkpoint shared by
+English and German, set an absolute `TTS_PHONON_MODEL_PATH` and a pinned
+`TTS_PHONON_MODEL_ID`. For separate checkpoints, set
+`TTS_PHONON_MODEL_PATH_EN_US`/`TTS_PHONON_MODEL_ID_EN_US` and
+`TTS_PHONON_MODEL_PATH_DE_DE`/`TTS_PHONON_MODEL_ID_DE_DE`; `en-GB` uses the
+English checkpoint. Model IDs may pin an exact Hugging Face revision or an
+Ollama registry manifest digest. Set `TTS_PHONON_QUANT=q4k` or `q8`; do not
+set `TTS_PHONON_SERVER_URL` in this mode. `TTS_PHONON_THREADS` bounds the
+runtime's CPU thread count (default `4`). Each approval record's language
+model ID must match its configured model, and its digest must match that
+language's local quantized weight file. The runtime rejects symlinked or
+group/world-writable weights and checks their SHA-256 before engine discovery.
+
+The repository includes a local Ollama-Safetensors reassembly helper; use the
+official ptts quantizer from its pinned source tag to produce Q4K GGUF. The
+GGUF is not an MLX model. See
+[the detailed local conversion guide](deployment/phonon-q4k-local-reconstruction.md)
+for the verified GlaDOS cache layout, checks, and qualification steps. Keep
+gated-model credentials and model assets outside the repository. Review the
+exact checkpoint license and intended use before enabling either runtime.
 
 Existing approval records without these digests become unavailable after an
 upgrade. An operator must independently verify each installed identity against

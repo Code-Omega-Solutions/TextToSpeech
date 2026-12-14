@@ -39,6 +39,10 @@ class _SettingsValues(BaseModel):
     phonon_server_url: str | None = None
     phonon_model_path: str | None = None
     phonon_model_id: str | None = None
+    phonon_model_path_en_us: str | None = None
+    phonon_model_id_en_us: str | None = None
+    phonon_model_path_de_de: str | None = None
+    phonon_model_id_de_de: str | None = None
     phonon_quant: Literal["q4k", "q8"] = "q8"
     phonon_threads: int = Field(default=4, ge=1, le=16)
     phonon_request_timeout_seconds: int = Field(default=30, ge=1, le=180)
@@ -79,9 +83,20 @@ class _SettingsValues(BaseModel):
         if self.phonon_runtime == "ptts" and self.phonon_enabled:
             if self.phonon_server_url is not None:
                 raise ValueError("TTS_PHONON_SERVER_URL is not used by the ptts runtime")
-            if self.phonon_model_path is None or self.phonon_model_id is None:
+            model_configuration = {
+                "en-US": (
+                    self.phonon_model_path_en_us or self.phonon_model_path,
+                    self.phonon_model_id_en_us or self.phonon_model_id,
+                ),
+                "de-DE": (
+                    self.phonon_model_path_de_de or self.phonon_model_path,
+                    self.phonon_model_id_de_de or self.phonon_model_id,
+                ),
+            }
+            if any(not path or not model_id for path, model_id in model_configuration.values()):
                 raise ValueError(
-                    "The ptts runtime requires TTS_PHONON_MODEL_PATH and TTS_PHONON_MODEL_ID"
+                    "The ptts runtime requires TTS_PHONON_MODEL_PATH and TTS_PHONON_MODEL_ID "
+                    "or per-language equivalents for en-US and de-DE"
                 )
         return self
 
@@ -145,6 +160,8 @@ class _SettingsValues(BaseModel):
     @field_validator(
         "phonon_approval_file",
         "phonon_model_path",
+        "phonon_model_path_en_us",
+        "phonon_model_path_de_de",
         "vibevoice_worker_python",
         "vibevoice_source_path",
         "vibevoice_model_path",
@@ -155,20 +172,33 @@ class _SettingsValues(BaseModel):
             raise ValueError("configured path settings must not be blank")
         return value
 
-    @field_validator("phonon_model_path")
+    @field_validator(
+        "phonon_model_path",
+        "phonon_model_path_en_us",
+        "phonon_model_path_de_de",
+    )
     @classmethod
     def phonon_model_path_must_be_absolute(cls, value: str | None) -> str | None:
         if value is not None and not Path(value).expanduser().is_absolute():
-            raise ValueError("TTS_PHONON_MODEL_PATH must be an absolute path")
+            raise ValueError("Phonon model paths must be absolute")
         return value
 
-    @field_validator("phonon_model_id")
+    @field_validator(
+        "phonon_model_id",
+        "phonon_model_id_en_us",
+        "phonon_model_id_de_de",
+    )
     @classmethod
     def phonon_model_id_must_be_pinned(cls, value: str | None) -> str | None:
-        if value is not None and re.fullmatch(
-            r"hf://gradium/phonon-[a-z0-9-]+@[0-9a-f]{40}", value
-        ) is None:
-            raise ValueError("TTS_PHONON_MODEL_ID must pin an approved Gradium model revision")
+        if value is not None and not (
+            re.fullmatch(r"hf://gradium/phonon-[a-z0-9-]+@[0-9a-f]{40}", value)
+            or re.fullmatch(
+                r"ollama://registry\.ollama\.ai/library/phonon:"
+                r"[a-z0-9-]+@sha256:[0-9a-f]{64}",
+                value,
+            )
+        ):
+            raise ValueError("Phonon model IDs must pin an approved model revision or manifest")
         return value
 
 
@@ -205,11 +235,29 @@ class Settings:
     phonon_server_url: str | None = None
     phonon_model_path: str | None = None
     phonon_model_id: str | None = None
+    phonon_model_path_en_us: str | None = None
+    phonon_model_id_en_us: str | None = None
+    phonon_model_path_de_de: str | None = None
+    phonon_model_id_de_de: str | None = None
     phonon_quant: Literal["q4k", "q8"] = "q8"
     phonon_threads: int = 4
     phonon_request_timeout_seconds: int = 30
     phonon_approval_file: str | None = None
     phonon_approval: PhononApproval | None = None
+
+    def phonon_model_path_for(self, language: str) -> str | None:
+        if language in {"en-US", "en-GB"}:
+            return self.phonon_model_path_en_us or self.phonon_model_path
+        if language == "de-DE":
+            return self.phonon_model_path_de_de or self.phonon_model_path
+        return None
+
+    def phonon_model_id_for(self, language: str) -> str | None:
+        if language in {"en-US", "en-GB"}:
+            return self.phonon_model_id_en_us or self.phonon_model_id
+        if language == "de-DE":
+            return self.phonon_model_id_de_de or self.phonon_model_id
+        return None
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -236,6 +284,10 @@ class Settings:
             "TTS_PHONON_SERVER_URL": "phonon_server_url",
             "TTS_PHONON_MODEL_PATH": "phonon_model_path",
             "TTS_PHONON_MODEL_ID": "phonon_model_id",
+            "TTS_PHONON_MODEL_PATH_EN_US": "phonon_model_path_en_us",
+            "TTS_PHONON_MODEL_ID_EN_US": "phonon_model_id_en_us",
+            "TTS_PHONON_MODEL_PATH_DE_DE": "phonon_model_path_de_de",
+            "TTS_PHONON_MODEL_ID_DE_DE": "phonon_model_id_de_de",
             "TTS_PHONON_QUANT": "phonon_quant",
             "TTS_PHONON_THREADS": "phonon_threads",
             "TTS_PHONON_REQUEST_TIMEOUT_SECONDS": "phonon_request_timeout_seconds",

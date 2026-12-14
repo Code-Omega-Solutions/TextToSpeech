@@ -83,19 +83,20 @@ class PhononEngine:
         self._opener = opener or build_opener(ProxyHandler({}), _NoRedirect()).open
         self._ptts_models: dict[str, tuple[object, Lock]] = {}
         self._ptts_models_lock = Lock()
-        self._ptts_weight_digest = self._approved_ptts_weight_digest()
+        self._ptts_weight_digests = self._approved_ptts_weight_digests()
 
     def is_configured(self) -> bool:
         approval = self.settings.phonon_approval
         if self.settings.phonon_runtime == "ptts":
             return bool(
                 self.settings.phonon_enabled
-                and self._ptts_weight_digest is not None
                 and approval is not None
+                and set(self._ptts_weight_digests) == set(approval.models_by_language)
                 and all(
-                    approval.models_by_language.get(language) == self.settings.phonon_model_id
+                    approval.models_by_language.get(language)
+                    == self.settings.phonon_model_id_for(language)
                     and approval.model_digests_by_language.get(language)
-                    == self._ptts_weight_digest
+                    == self._ptts_weight_digests.get(language)
                     and approval.voices_by_language.get(language)
                     and approval.default_voices_by_language.get(language)
                     in approval.voices_by_language.get(language, ())
@@ -339,48 +340,54 @@ class PhononEngine:
             raise PhononUnavailable
         return pcm
 
-    def _approved_ptts_weight_digest(self) -> str | None:
+    def _approved_ptts_weight_digests(self) -> dict[str, str]:
         if (
             self.settings.phonon_runtime != "ptts"
-            or self.settings.phonon_model_path is None
             or self.settings.phonon_quant not in {"q4k", "q8"}
         ):
-            return None
+            return {}
         approval = self.settings.phonon_approval
-        if approval is None or not self.settings.phonon_model_id:
-            return None
-        model_directory = Path(self.settings.phonon_model_path).expanduser()
-        if model_directory.is_symlink() or not model_directory.is_dir():
-            return None
-        weights = model_directory / (
-            "model.q4k.gguf" if self.settings.phonon_quant == "q4k" else "model.q8.gguf"
-        )
-        try:
-            details = weights.stat()
+        if approval is None:
+            return {}
+        approved_digests: dict[str, str] = {}
+        for language, model_id in approval.models_by_language.items():
+            model_path = self.settings.phonon_model_path_for(language)
             if (
-                weights.is_symlink()
-                or not stat.S_ISREG(details.st_mode)
-                or details.st_size <= 0
-                or os.name != "nt"
-                and details.st_uid != os.geteuid()
-                or os.name != "nt"
-                and details.st_mode & 0o022
+                not model_path
+                or model_id != self.settings.phonon_model_id_for(language)
             ):
-                return None
-            digest = hashlib.sha256()
-            with weights.open("rb") as model_file:
-                for chunk in iter(lambda: model_file.read(1024 * 1024), b""):
-                    digest.update(chunk)
-            actual_digest = f"sha256:{digest.hexdigest()}"
-        except OSError:
-            return None
-        if any(
-            approval.models_by_language.get(language) != self.settings.phonon_model_id
-            or approval.model_digests_by_language.get(language) != actual_digest
-            for language in ("en-US", "de-DE")
-        ):
-            return None
-        return actual_digest
+                return {}
+            model_directory = Path(model_path).expanduser()
+            if model_directory.is_symlink() or not model_directory.is_dir():
+                return {}
+            weights = model_directory / (
+                "model.q4k.gguf"
+                if self.settings.phonon_quant == "q4k"
+                else "model.q8.gguf"
+            )
+            try:
+                details = weights.stat()
+                if (
+                    weights.is_symlink()
+                    or not stat.S_ISREG(details.st_mode)
+                    or details.st_size <= 0
+                    or os.name != "nt"
+                    and details.st_uid != os.geteuid()
+                    or os.name != "nt"
+                    and details.st_mode & 0o022
+                ):
+                    return {}
+                digest = hashlib.sha256()
+                with weights.open("rb") as model_file:
+                    for chunk in iter(lambda: model_file.read(1024 * 1024), b""):
+                        digest.update(chunk)
+                actual_digest = f"sha256:{digest.hexdigest()}"
+            except OSError:
+                return {}
+            if approval.model_digests_by_language.get(language) != actual_digest:
+                return {}
+            approved_digests[language] = actual_digest
+        return approved_digests
 
     def _synthesize_ptts(
         self,
@@ -408,7 +415,10 @@ class PhononEngine:
         pcm_parts: list[bytes] = []
         total_bytes = 0
         language_code = "de" if language == "de-DE" else "en"
-        model, model_lock = self._get_ptts_model(language_code)
+        model_path = self.settings.phonon_model_path_for(language)
+        if not model_path:
+            raise PhononUnavailable
+        model, model_lock = self._get_ptts_model(language_code, model_path)
         if selected_voice not in model.voices:
             raise PhononUnavailable
         for segment in split_text(text):
@@ -440,7 +450,7 @@ class PhononEngine:
             raise PhononUnavailable
         return b"".join(pcm_parts)
 
-    def _get_ptts_model(self, language: str) -> tuple[object, Lock]:
+    def _get_ptts_model(self, language: str, model_path: str) -> tuple[object, Lock]:
         with self._ptts_models_lock:
             cached = self._ptts_models.get(language)
             if cached is not None:
@@ -450,7 +460,7 @@ class PhononEngine:
 
                 ptts.set_num_threads(self.settings.phonon_threads)
                 model = ptts.TTS(
-                    str(Path(self.settings.phonon_model_path).expanduser()),
+                    str(Path(model_path).expanduser()),
                     quant=self.settings.phonon_quant,
                     lang=language,
                 )

@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import sys
 import threading
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -20,9 +21,15 @@ from app.phonon import (
 
 
 MODEL_ID = "hf://gradium/phonon-40m-multilingual@6cd789ef4d045ecaaf164e8c49483f90f7346c48"
+MODEL_ID_EN = (
+    "ollama://registry.ollama.ai/library/phonon:31m-en@sha256:" + "1" * 64
+)
+MODEL_ID_DE = (
+    "ollama://registry.ollama.ai/library/phonon:40m-de@sha256:" + "2" * 64
+)
 
 
-def ptts_settings(settings_factory, tmp_path, **overrides):
+def ptts_settings(settings_factory, tmp_path, *, separate_models=False, **overrides):
     model_directory = tmp_path / "model"
     model_directory.mkdir()
     weights = model_directory / "model.q4k.gguf"
@@ -44,6 +51,41 @@ def ptts_settings(settings_factory, tmp_path, **overrides):
         "phonon_quant": "q4k",
         "phonon_approval": approval,
     }
+    if separate_models:
+        model_directories = {
+            "en-US": tmp_path / "model-en",
+            "de-DE": tmp_path / "model-de",
+        }
+        model_ids = {"en-US": MODEL_ID_EN, "de-DE": MODEL_ID_DE}
+        model_digests = {}
+        for language, directory in model_directories.items():
+            directory.mkdir()
+            language_weights = directory / "model.q4k.gguf"
+            language_weights.write_bytes(f"approved {language} q4k weights".encode())
+            language_weights.chmod(0o644)
+            model_digests[language] = "sha256:" + hashlib.sha256(
+                language_weights.read_bytes()
+            ).hexdigest()
+        values.update(
+            phonon_model_path=None,
+            phonon_model_id=None,
+            phonon_model_path_en_us=str(model_directories["en-US"]),
+            phonon_model_id_en_us=MODEL_ID_EN,
+            phonon_model_path_de_de=str(model_directories["de-DE"]),
+            phonon_model_id_de_de=MODEL_ID_DE,
+            phonon_approval=PhononApproval(
+                models_by_language=model_ids,
+                model_digests_by_language=model_digests,
+                voices_by_language={
+                    "en-US": ("fixture-en",),
+                    "de-DE": ("fixture-de",),
+                },
+                default_voices_by_language={
+                    "en-US": "fixture-en",
+                    "de-DE": "fixture-de",
+                },
+            ),
+        )
     values.update(overrides)
     return settings_factory(**values)
 
@@ -110,6 +152,52 @@ def test_ptts_loads_approved_local_q4k_and_streams_pcm(
     assert thread_counts == [4]
     assert instances[0].streams[0][0:2] == ("hello", "fixture-en")
     assert instances[0].streams[0][2].closed
+
+
+def test_ptts_uses_separate_approved_model_directories_per_language(
+    monkeypatch, settings_factory, tmp_path
+):
+    instances = []
+
+    def create_tts(model_path, **kwargs):
+        instance = FakeTTS(model_path, **kwargs)
+        instances.append(instance)
+        return instance
+
+    monkeypatch.setitem(sys.modules, "ptts", fake_ptts(create_tts))
+    engine = PhononEngine(
+        ptts_settings(settings_factory, tmp_path, separate_models=True)
+    )
+
+    assert engine.is_configured()
+    engine.synthesize_pcm("Hello", "en-US", None)
+    engine.synthesize_pcm("Hallo", "de-DE", None)
+
+    assert [instance.model_path for instance in instances] == [
+        str(tmp_path / "model-en"),
+        str(tmp_path / "model-de"),
+    ]
+    assert [instance.options["lang"] for instance in instances] == ["en", "de"]
+
+
+def test_ptts_fails_closed_when_one_language_digest_is_not_approved(
+    settings_factory, tmp_path
+):
+    settings = ptts_settings(settings_factory, tmp_path, separate_models=True)
+    approval = settings.phonon_approval
+    assert approval is not None
+    invalid_digests = dict(approval.model_digests_by_language)
+    invalid_digests["de-DE"] = "sha256:" + "0" * 64
+    invalid_approval = PhononApproval(
+        models_by_language=approval.models_by_language,
+        model_digests_by_language=invalid_digests,
+        voices_by_language=approval.voices_by_language,
+        default_voices_by_language=approval.default_voices_by_language,
+    )
+    engine = PhononEngine(replace(settings, phonon_approval=invalid_approval))
+
+    assert not engine.is_configured()
+    assert engine.voice_catalog() == {}
 
 
 def test_ptts_rejects_weights_that_do_not_match_approval(settings_factory, tmp_path):

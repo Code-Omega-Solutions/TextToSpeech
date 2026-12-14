@@ -97,6 +97,12 @@ than attempting a manual conversion.
    qualification. Keep any existing production backend active until these
    checks pass.
 
+For a separate local English `phonon:31m-en` and German `phonon:40m-de`
+checkpoint pair, use
+[phonon-q4k-local-reconstruction.md](phonon-q4k-local-reconstruction.md).
+Those models require per-language paths and pinned model IDs. The German
+checkpoint is CC BY-NC 4.0 and remains restricted to non-commercial use.
+
 ## Enable
 
 1. Confirm the deployment is private and non-commercial, the external network

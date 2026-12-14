@@ -35,6 +35,8 @@ def test_auth_is_enabled_by_default(settings):
         ("TTS_MAX_OUTPUT_BYTES", "1024"),
         ("TTS_DEFAULT_LANGUAGE", "fr"),
         ("TTS_MIN_DETECTION_CHARS", "1001"),
+        ("TTS_PHONON_THREADS", "0"),
+        ("TTS_PHONON_THREADS", "17"),
     ],
 )
 def test_invalid_environment_settings_are_rejected(monkeypatch, name, value):
@@ -58,8 +60,30 @@ def test_defaults_and_environment_values(settings):
     assert settings.vibevoice_worker_peak_memory_bytes is None
     assert settings.higher_priority_memory_reserve_bytes is None
     assert settings.phonon_enabled is False
+    assert settings.phonon_runtime == "ollama"
     assert settings.phonon_server_url is None
+    assert settings.phonon_model_path is None
+    assert settings.phonon_model_id is None
+    assert settings.phonon_threads == 4
     assert settings.phonon_approval is None
+
+
+def test_ptts_requires_pinned_local_model_configuration(monkeypatch):
+    monkeypatch.setenv("TTS_API_KEY", "unit-test-api-key")
+    monkeypatch.setenv("TTS_PHONON_ENABLED", "true")
+    monkeypatch.setenv("TTS_PHONON_RUNTIME", "ptts")
+    with pytest.raises(ValidationError, match="TTS_PHONON_MODEL_PATH"):
+        Settings.from_env()
+
+
+def test_ptts_model_id_must_pin_a_gradium_revision(monkeypatch, tmp_path):
+    monkeypatch.setenv("TTS_API_KEY", "unit-test-api-key")
+    monkeypatch.setenv("TTS_PHONON_ENABLED", "true")
+    monkeypatch.setenv("TTS_PHONON_RUNTIME", "ptts")
+    monkeypatch.setenv("TTS_PHONON_MODEL_PATH", str(tmp_path))
+    monkeypatch.setenv("TTS_PHONON_MODEL_ID", "gradium/phonon-40m-multilingual")
+    with pytest.raises(ValidationError, match="pin an approved Gradium"):
+        Settings.from_env()
 
 
 def test_phonon_can_be_enabled_without_implicit_model_or_voice_approval(monkeypatch):

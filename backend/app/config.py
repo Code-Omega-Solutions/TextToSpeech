@@ -35,7 +35,12 @@ class _SettingsValues(BaseModel):
     ffmpeg_path: str = "ffmpeg"
     default_backend: Literal["macos-say", "phonon"] = "macos-say"
     phonon_enabled: bool = False
+    phonon_runtime: Literal["ollama", "ptts"] = "ollama"
     phonon_server_url: str | None = None
+    phonon_model_path: str | None = None
+    phonon_model_id: str | None = None
+    phonon_quant: Literal["q4k", "q8"] = "q8"
+    phonon_threads: int = Field(default=4, ge=1, le=16)
     phonon_request_timeout_seconds: int = Field(default=30, ge=1, le=180)
     phonon_approval_file: str | None = None
     vibevoice_enabled: bool = False
@@ -67,6 +72,17 @@ class _SettingsValues(BaseModel):
     def phonon_default_requires_explicit_enable(self) -> _SettingsValues:
         if self.default_backend == "phonon" and not self.phonon_enabled:
             raise ValueError("TTS_DEFAULT_BACKEND=phonon requires TTS_PHONON_ENABLED=true")
+        return self
+
+    @model_validator(mode="after")
+    def ptts_runtime_requires_local_model(self) -> _SettingsValues:
+        if self.phonon_runtime == "ptts" and self.phonon_enabled:
+            if self.phonon_server_url is not None:
+                raise ValueError("TTS_PHONON_SERVER_URL is not used by the ptts runtime")
+            if self.phonon_model_path is None or self.phonon_model_id is None:
+                raise ValueError(
+                    "The ptts runtime requires TTS_PHONON_MODEL_PATH and TTS_PHONON_MODEL_ID"
+                )
         return self
 
     @field_validator("api_key")
@@ -126,11 +142,33 @@ class _SettingsValues(BaseModel):
             raise ValueError("configured string settings must not be blank")
         return value
 
-    @field_validator("phonon_approval_file", "vibevoice_worker_python", "vibevoice_source_path", "vibevoice_model_path")
+    @field_validator(
+        "phonon_approval_file",
+        "phonon_model_path",
+        "vibevoice_worker_python",
+        "vibevoice_source_path",
+        "vibevoice_model_path",
+    )
     @classmethod
     def optional_path_must_not_be_blank(cls, value: str | None) -> str | None:
         if value is not None and not value.strip():
             raise ValueError("configured path settings must not be blank")
+        return value
+
+    @field_validator("phonon_model_path")
+    @classmethod
+    def phonon_model_path_must_be_absolute(cls, value: str | None) -> str | None:
+        if value is not None and not Path(value).expanduser().is_absolute():
+            raise ValueError("TTS_PHONON_MODEL_PATH must be an absolute path")
+        return value
+
+    @field_validator("phonon_model_id")
+    @classmethod
+    def phonon_model_id_must_be_pinned(cls, value: str | None) -> str | None:
+        if value is not None and re.fullmatch(
+            r"hf://gradium/phonon-[a-z0-9-]+@[0-9a-f]{40}", value
+        ) is None:
+            raise ValueError("TTS_PHONON_MODEL_ID must pin an approved Gradium model revision")
         return value
 
 
@@ -163,7 +201,12 @@ class Settings:
     vibevoice_worker_peak_memory_bytes: int | None
     higher_priority_memory_reserve_bytes: int | None
     phonon_enabled: bool = False
+    phonon_runtime: Literal["ollama", "ptts"] = "ollama"
     phonon_server_url: str | None = None
+    phonon_model_path: str | None = None
+    phonon_model_id: str | None = None
+    phonon_quant: Literal["q4k", "q8"] = "q8"
+    phonon_threads: int = 4
     phonon_request_timeout_seconds: int = 30
     phonon_approval_file: str | None = None
     phonon_approval: PhononApproval | None = None
@@ -189,7 +232,12 @@ class Settings:
             "TTS_FFMPEG_PATH": "ffmpeg_path",
             "TTS_DEFAULT_BACKEND": "default_backend",
             "TTS_PHONON_ENABLED": "phonon_enabled",
+            "TTS_PHONON_RUNTIME": "phonon_runtime",
             "TTS_PHONON_SERVER_URL": "phonon_server_url",
+            "TTS_PHONON_MODEL_PATH": "phonon_model_path",
+            "TTS_PHONON_MODEL_ID": "phonon_model_id",
+            "TTS_PHONON_QUANT": "phonon_quant",
+            "TTS_PHONON_THREADS": "phonon_threads",
             "TTS_PHONON_REQUEST_TIMEOUT_SECONDS": "phonon_request_timeout_seconds",
             "TTS_PHONON_APPROVAL_FILE": "phonon_approval_file",
             "TTS_VIBEVOICE_ENABLED": "vibevoice_enabled",

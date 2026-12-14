@@ -157,14 +157,30 @@ provenance, applicable terms, intended-use permission, target compatibility,
 and trusted service path have been reviewed.
 
 When explicitly enabled with reviewed local configuration, Phonon uses a
-configured loopback Ollama speech endpoint and approved model/voice record.
-Each English and German model record must include a `digest` field containing
-the reviewed model's lowercase `sha256:`-prefixed 64-digit digest. The service
+configured runtime and approved model/voice record. The default runtime,
+`TTS_PHONON_RUNTIME=ollama`, uses a loopback Ollama speech endpoint. Each
+English and German model record must include a `digest` field containing the
+reviewed model's lowercase `sha256:`-prefixed 64-digit digest. The service
 compares it with installed Ollama model metadata before discovery or synthesis.
 The adapter requires Ollama 0.40.18 or newer and submits speech using the
 digest-addressed local manifest rather than a mutable tag. An older or
 incompatible service is unavailable; digest-addressed model manifests must
 already be present in its local store.
+
+The optional `TTS_PHONON_RUNTIME=ptts` mode runs the official `ptts` Python
+runtime in-process instead of calling Ollama. It requires an absolute
+`TTS_PHONON_MODEL_PATH` containing the local Phonon model files,
+`TTS_PHONON_MODEL_ID` pinned to an exact Hugging Face revision, and
+`TTS_PHONON_QUANT=q4k` or `q8`; do not set `TTS_PHONON_SERVER_URL` in this
+mode. `TTS_PHONON_THREADS` bounds the runtime's CPU thread count (default `4`).
+The approval record's English and German model tags must match the pinned
+model ID, and its digest must match the selected local quantized weight file.
+The runtime rejects symlinked or group/world-writable weights and checks their
+SHA-256 before engine discovery. Q4K GGUF is a supported official Gradium
+artifact; it is not an MLX model, and the repository does not convert weights.
+Keep gated-model credentials and model assets outside the repository. Review
+the exact checkpoint license and intended use before enabling either runtime.
+
 Existing approval records without these digests become unavailable after an
 upgrade. An operator must independently verify each installed identity against
 the reviewed asset, then update the private approval record before enabling

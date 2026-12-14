@@ -6,7 +6,8 @@ import pytest
 from app.config import Settings
 
 
-os.environ.setdefault("TTS_API_KEY", "unit-test-api-key")
+if "TTS_API_KEY_FILE" not in os.environ:
+    os.environ.setdefault("TTS_API_KEY", "unit-test-api-key")
 
 
 @pytest.fixture

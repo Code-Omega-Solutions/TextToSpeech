@@ -106,14 +106,18 @@ for later cleanup; keep its launch agent disabled and plist quarantined.
    `gui/$(id -u)/com.codeomega.texttospeech` and wait for that exact label to
    disappear. If the label is disabled, enable only that exact label. Bootstrap
    the validated production plist and wait up to 30 seconds for it to report a
-   running PID and for the port-8000 listener to appear. Verify the listener
-   process uses the new release's Python environment; do not assume the socket
-   is ready as soon as launchd registers the label. Stop if the label does not
-   run or the listener cannot bind within the bound.
-4. Verify that the port-8000 listener belongs to the new release's Python
-   environment, then check `/healthz` and `/readyz`. Repeat the
-   unauthenticated-rejection and authenticated synthetic WAV checks through
-   loopback. Confirm the UI proxy still targets `127.0.0.1:8000`.
+   running PID and for the port-8000 listener to appear. Require the launchd PID
+   to be the only PID listening on port 8000. Verify `ps -p <PID> -o command=`
+   contains `-m app.main`, and `lsof -a -p <PID> -d cwd` reports the staged
+   release's `backend/` directory. Do not compare the `ps` executable text to
+   the venv's `bin/python` path: macOS may display a different interpreter name
+   for that symlink, falsely rejecting a healthy listener. If a check fails,
+   report the failed predicate and numeric PIDs before rollback; do not suppress
+   the underlying check detail.
+4. With listener identity established in step 3, check `/healthz` and
+   `/readyz`. Repeat the unauthenticated-rejection and authenticated synthetic
+   WAV checks through loopback. Confirm the UI proxy still targets
+   `127.0.0.1:8000`.
 5. Record the full deployed SHA, readiness and smoke-check outcomes, and
    private backup directory. Do not record credentials, private model paths,
    request text other than the synthetic probe, or generated audio.

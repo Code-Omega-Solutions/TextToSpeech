@@ -78,13 +78,15 @@ the current model and voice terms and digests before each new approval:
    authentication, the credential-file setting, the current host/port, and
    all unrelated service settings. Keep the existing backend label
    `com.codeomega.texttospeech`.
-5. Restart only the existing backend launchd label. Verify the listener uses
-   the new release, `/healthz` and `/readyz` succeed, unauthenticated speech is
-   rejected, and authenticated WAV synthesis succeeds for `en-US`, `en-GB`,
-   and `de-DE`. Confirm the response reports Phonon with no fallback and that
-   `en-GB` uses the approved UK voice. Unsupported languages continue to fail
-   rather than silently falling back. General English detection still resolves
-   to `en-US`; clients must explicitly request `en-GB` for UK English.
+5. Restart only the existing backend launchd label. Use the listener PID and
+   release working-directory checks in `macos-release.md`; do not compare
+   `ps`'s executable text with the venv `bin/python` symlink path. Verify
+   `/healthz` and `/readyz` succeed, unauthenticated speech is rejected, and
+   authenticated WAV synthesis succeeds for `en-US`, `en-GB`, and `de-DE`.
+   Confirm the response reports Phonon with no fallback and that `en-GB` uses
+   the approved UK voice. Unsupported languages continue to fail rather than
+   silently falling back. General English detection still resolves to
+   `en-US`; clients must explicitly request `en-GB` for UK English.
 
 ## Rollback
 

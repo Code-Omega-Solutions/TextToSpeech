@@ -54,6 +54,55 @@ the current model and voice terms and digests before each new approval:
 - https://huggingface.co/gradium/phonon-voices
 - https://creativecommons.org/licenses/by-nc/4.0/
 
+## Alternative local `ptts` runtime with Q4K
+
+The backend can run Gradium's official `ptts` Python runtime in-process. This
+mode does not call Ollama or expose a separate inference server. The currently
+reviewed multilingual candidate is the gated
+[`gradium/phonon-40m-multilingual`](https://huggingface.co/gradium/phonon-40m-multilingual)
+repository at revision
+`6cd789ef4d045ecaaf164e8c49483f90f7346c48`; its `model.q4k.gguf` artifact is
+the Q4K candidate. It is CC BY-NC 4.0, so use remains restricted to private,
+non-commercial evaluation. Confirm Hugging Face account access and review the
+current license and repository contents before downloading. The GGUF artifact
+is not an MLX model; this integration uses the official `ptts` runtime rather
+than attempting a manual conversion.
+
+1. Use `uv sync --locked` in the release's `backend/` directory to create the
+   isolated environment. Download the required model/config/tokenizer files
+   for the exact revision into a dedicated model directory outside the
+   repository. Do not copy a Hugging Face token into the release or approval
+   file.
+2. Verify the Q4K file is named `model.q4k.gguf`, is a regular non-symlink file,
+   is owned by the service user, and is not group/world writable. Compute its
+   lowercase SHA-256 digest and verify it against the pinned revision's
+   artifact metadata.
+3. Create the protected approval JSON with both `en-US` and `de-DE` model
+   records using the exact tag
+   `hf://gradium/phonon-40m-multilingual@6cd789ef4d045ecaaf164e8c49483f90f7346c48`,
+   the verified `sha256:` digest of `model.q4k.gguf`, the license and complete
+   provenance, plus only independently qualified public voice identifiers.
+   The record remains private, owned by the service user, mode `0600`.
+4. Configure the staged backend with
+   `TTS_PHONON_RUNTIME=ptts`, `TTS_PHONON_MODEL_PATH` set to the absolute model
+   directory, the pinned `TTS_PHONON_MODEL_ID`, `TTS_PHONON_QUANT=q4k`,
+   `TTS_PHONON_THREADS=4`, `TTS_PHONON_APPROVAL_FILE` set to the protected
+   approval file, and `TTS_PHONON_ENABLED=true`. Leave
+   `TTS_PHONON_SERVER_URL` unset. Preserve authentication, the current
+   host/port, and all unrelated service settings.
+5. Before production activation, verify readiness, unauthenticated rejection,
+   authenticated engine/voice discovery, and bounded authenticated WAV/MP3
+   synthesis in German and English. Compare output quality and latency for the
+   intended use cases; do not treat successful model loading as quality
+   qualification. Keep any existing production backend active until these
+   checks pass.
+
+For a separate local English `phonon:31m-en` and German `phonon:40m-de`
+checkpoint pair, use
+[phonon-q4k-local-reconstruction.md](phonon-q4k-local-reconstruction.md).
+Those models require per-language paths and pinned model IDs. The German
+checkpoint is CC BY-NC 4.0 and remains restricted to non-commercial use.
+
 ## Enable
 
 1. Confirm the deployment is private and non-commercial, the external network

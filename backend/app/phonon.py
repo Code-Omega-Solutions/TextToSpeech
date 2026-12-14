@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import re
 import socket
+import stat
 import time
-from threading import Event
+from pathlib import Path
+from threading import Event, Lock
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
@@ -77,9 +81,28 @@ class PhononEngine:
     def __init__(self, settings: Settings, opener=None) -> None:
         self.settings = settings
         self._opener = opener or build_opener(ProxyHandler({}), _NoRedirect()).open
+        self._ptts_models: dict[str, tuple[object, Lock]] = {}
+        self._ptts_models_lock = Lock()
+        self._ptts_weight_digests = self._approved_ptts_weight_digests()
 
     def is_configured(self) -> bool:
         approval = self.settings.phonon_approval
+        if self.settings.phonon_runtime == "ptts":
+            return bool(
+                self.settings.phonon_enabled
+                and approval is not None
+                and set(self._ptts_weight_digests) == set(approval.models_by_language)
+                and all(
+                    approval.models_by_language.get(language)
+                    == self.settings.phonon_model_id_for(language)
+                    and approval.model_digests_by_language.get(language)
+                    == self._ptts_weight_digests.get(language)
+                    and approval.voices_by_language.get(language)
+                    and approval.default_voices_by_language.get(language)
+                    in approval.voices_by_language.get(language, ())
+                    for language in ("en-US", "de-DE")
+                )
+            )
         return bool(
             self.settings.phonon_enabled
             and self.settings.phonon_server_url
@@ -103,6 +126,13 @@ class PhononEngine:
     ) -> dict[str, tuple[str, ...]]:
         if not self.is_configured():
             return {}
+        if self.settings.phonon_runtime == "ptts":
+            approval = self.settings.phonon_approval
+            return {
+                locale: voices
+                for locale, voices in approval.voices_by_language.items()
+                if language is None or locale == language
+            }
         try:
             installed = self.installed_model_digests(deadline)
         except PhononUnavailable:
@@ -200,6 +230,10 @@ class PhononEngine:
             deadline or started + self.settings.request_timeout_seconds,
             started + self.settings.phonon_request_timeout_seconds,
         )
+        if self.settings.phonon_runtime == "ptts":
+            return self._synthesize_ptts(
+                text, language, voice, cancel_event, operation_deadline
+            )
         if not self.is_available(language, operation_deadline):
             raise PhononUnavailable
         approval = self.settings.phonon_approval
@@ -305,6 +339,138 @@ class PhononEngine:
         if not pcm or len(pcm) % 2:
             raise PhononUnavailable
         return pcm
+
+    def _approved_ptts_weight_digests(self) -> dict[str, str]:
+        if (
+            self.settings.phonon_runtime != "ptts"
+            or self.settings.phonon_quant not in {"q4k", "q8"}
+        ):
+            return {}
+        approval = self.settings.phonon_approval
+        if approval is None:
+            return {}
+        approved_digests: dict[str, str] = {}
+        for language, model_id in approval.models_by_language.items():
+            model_path = self.settings.phonon_model_path_for(language)
+            if (
+                not model_path
+                or model_id != self.settings.phonon_model_id_for(language)
+            ):
+                return {}
+            model_directory = Path(model_path).expanduser()
+            if model_directory.is_symlink() or not model_directory.is_dir():
+                return {}
+            weights = model_directory / (
+                "model.q4k.gguf"
+                if self.settings.phonon_quant == "q4k"
+                else "model.q8.gguf"
+            )
+            try:
+                details = weights.stat()
+                if (
+                    weights.is_symlink()
+                    or not stat.S_ISREG(details.st_mode)
+                    or details.st_size <= 0
+                    or os.name != "nt"
+                    and details.st_uid != os.geteuid()
+                    or os.name != "nt"
+                    and details.st_mode & 0o022
+                ):
+                    return {}
+                digest = hashlib.sha256()
+                with weights.open("rb") as model_file:
+                    for chunk in iter(lambda: model_file.read(1024 * 1024), b""):
+                        digest.update(chunk)
+                actual_digest = f"sha256:{digest.hexdigest()}"
+            except OSError:
+                return {}
+            if approval.model_digests_by_language.get(language) != actual_digest:
+                return {}
+            approved_digests[language] = actual_digest
+        return approved_digests
+
+    def _synthesize_ptts(
+        self,
+        text: str,
+        language: str,
+        voice: str | None,
+        cancel_event: Event | None,
+        deadline: float,
+    ) -> bytes:
+        try:
+            import numpy as np
+        except ImportError:
+            raise PhononUnavailable from None
+        self._remaining(deadline)
+        if not self.is_available(language, deadline):
+            raise PhononUnavailable
+        approval = self.settings.phonon_approval
+        if approval is None:
+            raise PhononUnavailable
+        voices = approval.voices_by_language.get(language, ())
+        selected_voice = voice or approval.default_voices_by_language.get(language)
+        if selected_voice not in voices:
+            raise PhononUnavailable
+        maximum_pcm_bytes = max(0, self.settings.max_temp_bytes - _WAV_HEADER_BYTES)
+        pcm_parts: list[bytes] = []
+        total_bytes = 0
+        language_code = "de" if language == "de-DE" else "en"
+        model_path = self.settings.phonon_model_path_for(language)
+        if not model_path:
+            raise PhononUnavailable
+        model, model_lock = self._get_ptts_model(language_code, model_path)
+        if selected_voice not in model.voices:
+            raise PhononUnavailable
+        for segment in split_text(text):
+            if cancel_event is not None and cancel_event.is_set():
+                raise PhononFailure
+            self._remaining(deadline)
+            with model_lock:
+                try:
+                    with model.stream(segment, voice=selected_voice) as stream:
+                        for chunk in stream:
+                            if cancel_event is not None and cancel_event.is_set():
+                                raise PhononFailure
+                            self._remaining(deadline)
+                            samples = np.asarray(chunk, dtype=np.float32)
+                            if samples.ndim != 1 or not np.isfinite(samples).all():
+                                raise PhononFailure
+                            pcm = np.rint(np.clip(samples, -1.0, 1.0) * 32767).astype(
+                                "<i2"
+                            ).tobytes()
+                            total_bytes += len(pcm)
+                            if total_bytes > maximum_pcm_bytes:
+                                raise PhononAudioTooLarge
+                            pcm_parts.append(pcm)
+                except PhononError:
+                    raise
+                except (OSError, RuntimeError, ValueError):
+                    raise PhononUnavailable from None
+        if not total_bytes or total_bytes % 2:
+            raise PhononUnavailable
+        return b"".join(pcm_parts)
+
+    def _get_ptts_model(self, language: str, model_path: str) -> tuple[object, Lock]:
+        with self._ptts_models_lock:
+            cached = self._ptts_models.get(language)
+            if cached is not None:
+                return cached
+            try:
+                import ptts
+
+                ptts.set_num_threads(self.settings.phonon_threads)
+                model = ptts.TTS(
+                    str(Path(model_path).expanduser()),
+                    quant=self.settings.phonon_quant,
+                    lang=language,
+                )
+            except ImportError:
+                raise PhononUnavailable from None
+            except (OSError, RuntimeError, ValueError):
+                raise PhononUnavailable from None
+            cached = (model, Lock())
+            self._ptts_models[language] = cached
+            return cached
 
     @staticmethod
     def _remaining(deadline: float) -> float:

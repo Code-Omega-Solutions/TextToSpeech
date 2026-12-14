@@ -77,7 +77,8 @@ for later cleanup; keep its launch agent disabled and plist quarantined.
    existing protected `TTS_API_KEY_FILE`, `PATH`, and verified FFmpeg setting.
    Require `TTS_AUTH_ENABLED=true`, `TTS_DEFAULT_BACKEND=macos-say`,
    `TTS_PHONON_ENABLED=false`, `TTS_HOST=0.0.0.0`, and `TTS_PORT=8000`.
-   Remove `TTS_PHONON_SERVER_URL`, Phonon approval settings,
+   Remove Phonon server, model, quantization, thread, and approval settings;
+   retain only `TTS_PHONON_ENABLED=false` if the flag is explicit. Also remove
    `TTS_VIBEVOICE_*`, `HF_HOME`, and `HF_HUB_CACHE` entries; do not introduce
    model/voice approvals as part of this release.
 3. Keep `RunAtLoad` and `KeepAlive` enabled for the production service. Write

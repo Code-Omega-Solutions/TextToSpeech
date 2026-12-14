@@ -1,0 +1,18 @@
+[project]
+name = "phonon-q4k-reconstruction"
+version = "0.1.0"
+description = "Reassemble Ollama Phonon tensor shards for the official ptts Q4K converter"
+requires-python = ">=3.11"
+dependencies = [
+    "ml-dtypes>=0.5,<1",
+    "numpy>=2,<3",
+    "safetensors>=0.6,<1",
+]
+
+[dependency-groups]
+dev = ["pytest>=8,<9"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+pythonpath = ["."]

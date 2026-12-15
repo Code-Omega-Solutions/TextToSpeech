@@ -76,6 +76,15 @@ class EngineRegistration:
             # A dynamically qualified engine must not advertise availability
             # before its approved voice catalog has been loaded.
             available = False
+        # Include Q4 quantized voices if available and configured
+        q4_voices = {}
+        if self.descriptor.voices_by_language_q4 is not None and any(
+            self.descriptor.voices_by_language_q4.values()
+        ):
+            for language in languages:
+                q4_voices[language] = list(
+                    self.descriptor.voices_by_language_q4.get(language, ())
+                )
         return {
             "id": self.descriptor.identifier,
             "available": available,
@@ -85,6 +94,7 @@ class EngineRegistration:
                 for language, voices in voices_by_language.items()
                 if language in languages
             },
+            "q4_voices": q4_voices,
         }
 
 

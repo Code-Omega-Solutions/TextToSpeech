@@ -147,7 +147,7 @@ def test_ptts_loads_approved_local_q4k_and_streams_pcm(
     pcm = engine.synthesize_pcm("hello", "en-US", None)
 
     assert np.frombuffer(pcm, dtype="<i2").tolist() == [-16384, 0, 16384]
-    assert instances[0].model_path.endswith("/model")
+    assert Path(instances[0].model_path).name == "model"
     assert instances[0].options == {"quant": "q4k", "lang": "en"}
     assert thread_counts == [4]
     assert instances[0].streams[0][0:2] == ("hello", "fixture-en")

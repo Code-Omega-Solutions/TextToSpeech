@@ -122,13 +122,21 @@ class PhononEngine:
         return bool(catalog) if language is None else language in catalog
 
     def voice_catalog(
-        self, deadline: float | None = None, language: str | None = None,
-        quantization: str | None = None
+        self,
+        deadline: float | None = None,
+        language: str | None = None,
+        quantization: str | None = None,
     ) -> dict[str, tuple[str, ...]]:
         if not self.is_configured():
             return {}
         if self.settings.phonon_runtime == "ptts":
             approval = self.settings.phonon_approval
+            if quantization is not None and quantization == "q4k":
+                return {
+                    locale: voices
+                    for locale, voices in approval.voices_by_language_q4.items()
+                    if language is None or locale == language
+                }
             return {
                 locale: voices
                 for locale, voices in approval.voices_by_language.items()
@@ -140,7 +148,6 @@ class PhononEngine:
             return {}
         approval = self.settings.phonon_approval
         voices = {}
-        q4_voices: dict[str, tuple[str, ...]] = {}
         for locale, tag in approval.models_by_language.items():
             if language is not None and locale != language:
                 continue
@@ -157,14 +164,18 @@ class PhononEngine:
             capabilities = manifest.get("capabilities") if isinstance(manifest, dict) else None
             if isinstance(capabilities, list) and "speech" in capabilities:
                 voices[locale] = approval.voices_by_language[locale]
+        # Include Q4 quantized voices only if normal availability passed
         if quantization is not None and quantization == "q4k":
-            for locale, tag in approval.models_by_language.items():
+            if not voices:
+                return {}
+            q4_voices = {}
+            for locale in approval.models_by_language:
                 if language is not None and locale != language:
                     continue
-                q4_locale_voices = approval.voices_by_language_q4.get(locale, ())
-                if q4_locale_voices:
-                    q4_voices[locale] = q4_locale_voices
-            voices.update(q4_voices)
+                locale_voices = approval.voices_by_language_q4.get(locale, ())
+                if locale_voices:
+                    q4_voices[locale] = locale_voices
+            return q4_voices
         return voices
 
     def installed_model_digests(self, deadline: float | None = None) -> dict[str, str]:

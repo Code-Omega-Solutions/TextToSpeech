@@ -136,6 +136,7 @@ def test_no_approval_never_attempts_endpoint_or_enables_engine(settings_factory)
         "available": False,
         "languages": [],
         "voices": {},
+        "q4_voices": {},
     }
     with pytest.raises(SynthesisUnavailable):
         service.synthesize_reserved("hello", "en-US", 1, "wav", backend="phonon")

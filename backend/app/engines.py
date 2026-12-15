@@ -11,6 +11,7 @@ class EngineDescriptor:
     identifier: str
     languages: tuple[str, ...]
     voices_by_language: Mapping[str, tuple[str, ...]]
+    voices_by_language_q4: Mapping[str, tuple[str, ...]] | None = None
 
     def __post_init__(self) -> None:
         if not self.identifier or self.identifier.strip() != self.identifier:
@@ -29,6 +30,23 @@ class EngineDescriptor:
                 {language: tuple(voices) for language, voices in self.voices_by_language.items()}
             ),
         )
+        if self.voices_by_language_q4 is not None:
+            for language, voices in self.voices_by_language_q4.items():
+                if language not in self.languages:
+                    raise ValueError(
+                        f"Q4 voices language {language} not in engine languages"
+                    )
+                if len(set(voices)) != len(voices) or any(not voice for voice in voices):
+                    raise ValueError(
+                        f"engine Q4 voices for {language} must be nonempty and unique"
+                    )
+            object.__setattr__(
+                self,
+                "voices_by_language_q4",
+                MappingProxyType(
+                    {language: tuple(voices) for language, voices in self.voices_by_language_q4.items()}
+                ),
+            )
 
 
 @dataclass(frozen=True)
@@ -58,6 +76,13 @@ class EngineRegistration:
             # A dynamically qualified engine must not advertise availability
             # before its approved voice catalog has been loaded.
             available = False
+        # Include Q4 quantized voices if available
+        q4_voices = {}
+        if self.descriptor.voices_by_language_q4 is not None:
+            for language in languages:
+                q4_voices[language] = list(
+                    self.descriptor.voices_by_language_q4.get(language, ())
+                )
         return {
             "id": self.descriptor.identifier,
             "available": available,
@@ -67,6 +92,7 @@ class EngineRegistration:
                 for language, voices in voices_by_language.items()
                 if language in languages
             },
+            "q4_voices": q4_voices,
         }
 
 

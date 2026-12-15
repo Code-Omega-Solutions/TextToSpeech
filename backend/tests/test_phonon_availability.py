@@ -104,7 +104,7 @@ def test_catalog_and_speech_fail_closed_for_unavailable_or_changed_models(
     catalog = client.get("/v1/audio/engines", headers=headers)
     phonon = next(item for item in catalog.json()["engines"] if item["id"] == "phonon")
     assert catalog.status_code == 200
-    assert phonon == {"id": "phonon", "available": False, "languages": [], "voices": {}}
+    assert phonon == {"id": "phonon", "available": False, "languages": [], "voices": {}, "q4_voices": {}}
     assert "sha256" not in catalog.text
     assert "fixture-model" not in catalog.text
 

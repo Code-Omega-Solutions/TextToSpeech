@@ -41,6 +41,7 @@ def test_engine_catalog_is_public_metadata_only(settings, monkeypatch):
                 "available": True,
                 "languages": ["de-DE", "en-US"],
                 "voices": {"de-DE": ["de-reference"], "en-US": ["en-reference"]},
+                "q4_voices": {},
             }
         ]
     }

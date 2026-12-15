@@ -44,6 +44,7 @@ def test_registry_catalog_reports_public_availability_and_voice_options():
             "available": False,
             "languages": ["en-US"],
             "voices": {},
+            "q4_voices": {},
         },
         {
             "id": "phonon",
@@ -53,6 +54,7 @@ def test_registry_catalog_reports_public_availability_and_voice_options():
                 "de-DE": ["fixture-de-voice"],
                 "en-US": ["fixture-en-voice"],
             },
+            "q4_voices": {},
         },
     ]
 
@@ -106,6 +108,7 @@ def test_phonon_is_disabled_without_explicit_approval(settings_factory):
         "available": False,
         "languages": [],
         "voices": {},
+        "q4_voices": {},
     }
 
 
@@ -125,6 +128,7 @@ def test_phonon_catalog_uses_only_explicitly_approved_fixture_voices(settings_fa
             "en-US": ["fixture-en-voice"],
             "en-GB": ["fixture-uk-voice"],
         },
+        "q4_voices": {},
     }
 
 

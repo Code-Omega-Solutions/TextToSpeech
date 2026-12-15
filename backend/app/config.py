@@ -462,8 +462,12 @@ def load_phonon_approval(path: str | None) -> PhononApproval | None:
             digests[language] = model_record["digest"]
             voices[language] = tuple(voice_ids)
             defaults[language] = default_voice
-        if q4_model_records is not None and q4_voice_records is not None:
+        if q4_model_records is not None or q4_voice_records is not None:
+            if q4_model_records is None or q4_voice_records is None:
+                return None
             for language, model_record in q4_model_records.items():
+                if language not in _PHONON_REQUIRED_LANGUAGES:
+                    return None
                 voice_record = q4_voice_records.get(language)
                 if (
                     not isinstance(model_record, dict)

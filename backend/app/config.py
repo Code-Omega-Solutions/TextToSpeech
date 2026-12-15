@@ -324,6 +324,8 @@ class PhononApproval:
     model_digests_by_language: dict[str, str]
     voices_by_language: dict[str, tuple[str, ...]]
     default_voices_by_language: dict[str, str]
+    voices_by_language_q4: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    model_digests_by_language_q4: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -344,6 +346,18 @@ class PhononApproval:
             self,
             "default_voices_by_language",
             MappingProxyType(dict(self.default_voices_by_language)),
+        )
+        object.__setattr__(
+            self,
+            "voices_by_language_q4",
+            MappingProxyType(
+                {language: tuple(voices) for language, voices in self.voices_by_language_q4.items()}
+            ),
+        )
+        object.__setattr__(
+            self,
+            "model_digests_by_language_q4",
+            MappingProxyType(dict(self.model_digests_by_language_q4)),
         )
 
 
@@ -387,6 +401,8 @@ def load_phonon_approval(path: str | None) -> PhononApproval | None:
             return None
         model_records = document.get("models")
         voice_records = document.get("voices")
+        q4_model_records = document.get("models_q4")
+        q4_voice_records = document.get("voices_q4")
         if (
             document.get("status") != "approved"
             or document.get("intended_use") != "private-noncommercial"
@@ -395,6 +411,8 @@ def load_phonon_approval(path: str | None) -> PhononApproval | None:
             or not _PHONON_REQUIRED_LANGUAGES.issubset(model_records)
             or not set(model_records).issubset(_PHONON_LANGUAGES)
             or set(voice_records) != set(model_records)
+            or (q4_model_records is not None and not isinstance(q4_model_records, dict))
+            or (q4_voice_records is not None and not isinstance(q4_voice_records, dict))
         ):
             return None
 
@@ -402,6 +420,10 @@ def load_phonon_approval(path: str | None) -> PhononApproval | None:
         digests: dict[str, str] = {}
         voices: dict[str, tuple[str, ...]] = {}
         defaults: dict[str, str] = {}
+        q4_models: dict[str, str] = {}
+        q4_digests: dict[str, str] = {}
+        q4_voices: dict[str, tuple[str, ...]] = {}
+        q4_defaults: dict[str, str] = {}
         for language, model_record in model_records.items():
             voice_record = voice_records[language]
             if (
@@ -440,7 +462,46 @@ def load_phonon_approval(path: str | None) -> PhononApproval | None:
             digests[language] = model_record["digest"]
             voices[language] = tuple(voice_ids)
             defaults[language] = default_voice
-        return PhononApproval(models, digests, voices, defaults)
+        if q4_model_records is not None and q4_voice_records is not None:
+            for language, model_record in q4_model_records.items():
+                voice_record = q4_voice_records.get(language)
+                if (
+                    not isinstance(model_record, dict)
+                    or not isinstance(model_record.get("tag"), str)
+                    or not model_record["tag"].strip()
+                    or len(model_record["tag"]) > 128
+                    or any(character.isspace() or ord(character) < 32 for character in model_record["tag"])
+                    or not isinstance(model_record.get("digest"), str)
+                    or re.fullmatch(r"sha256:[0-9a-f]{64}", model_record["digest"]) is None
+                    or not _approved_provenance(model_record)
+                    or not isinstance(model_record.get("license"), str)
+                    or not model_record["license"].strip()
+                    or not isinstance(voice_record, dict)
+                    or not _approved_provenance(voice_record)
+                ):
+                    return None
+                voice_ids = voice_record.get("ids")
+                default_voice = voice_record.get("default")
+                if (
+                    not isinstance(voice_ids, list)
+                    or not voice_ids
+                    or any(
+                        not isinstance(voice, str)
+                        or not voice.strip()
+                        or voice != voice.strip()
+                        or len(voice) > 128
+                        or any(ord(character) < 32 for character in voice)
+                        for voice in voice_ids
+                    )
+                    or len(set(voice_ids)) != len(voice_ids)
+                    or default_voice not in voice_ids
+                ):
+                    return None
+                q4_models[language] = model_record["tag"]
+                q4_digests[language] = model_record["digest"]
+                q4_voices[language] = tuple(voice_ids)
+                q4_defaults[language] = default_voice
+        return PhononApproval(models, digests, voices, defaults, q4_voices, q4_digests)
     except (OSError, UnicodeError, TypeError, ValueError, json.JSONDecodeError):
         return None
 

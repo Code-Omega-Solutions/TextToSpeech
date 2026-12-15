@@ -164,7 +164,10 @@ class PhononEngine:
             capabilities = manifest.get("capabilities") if isinstance(manifest, dict) else None
             if isinstance(capabilities, list) and "speech" in capabilities:
                 voices[locale] = approval.voices_by_language[locale]
+        # Include Q4 quantized voices only if normal availability passed
         if quantization is not None and quantization == "q4k":
+            if not voices:
+                return {}
             q4_voices = {}
             for locale, tag in approval.models_by_language.items():
                 if language is not None and locale != language:

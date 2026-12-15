@@ -191,7 +191,12 @@ class SpeechService:
                 ),
                 EngineRegistration(
                     descriptor=EngineDescriptor(
-                        "phonon", ("en-US", "de-DE", "en-GB"), {}
+                        "phonon",
+                        ("en-US", "de-DE", "en-GB"),
+                        {},
+                        settings.phonon_approval.voices_by_language_q4
+                        if settings.phonon_approval
+                        else None,
                     ),
                     enabled=lambda: settings.phonon_enabled,
                     ready=self._phonon_engine_ready,

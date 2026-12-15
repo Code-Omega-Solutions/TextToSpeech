@@ -191,7 +191,10 @@ class SpeechService:
                 ),
                 EngineRegistration(
                     descriptor=EngineDescriptor(
-                        "phonon", ("en-US", "de-DE", "en-GB"), {}
+                        "phonon", ("en-US", "de-DE", "en-GB"), {},
+                        voices_by_language_q4=settings.phonon_approval.voices_by_language_q4
+                        if settings.phonon_approval
+                        else None,
                     ),
                     enabled=lambda: settings.phonon_enabled,
                     ready=self._phonon_engine_ready,
@@ -229,7 +232,7 @@ class SpeechService:
         deadline = deadline or time.monotonic() + self.settings.request_timeout_seconds
         try:
             pcm = self.phonon_engine.synthesize_pcm(
-                text, language, voice, cancel_event, deadline
+                text, language, voice, quantization="q4k", cancel_event=cancel_event, deadline=deadline
             )
         except PhononAudioTooLarge as exc:
             raise AudioTooLarge from exc

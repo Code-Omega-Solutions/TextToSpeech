@@ -11,6 +11,7 @@ class EngineDescriptor:
     identifier: str
     languages: tuple[str, ...]
     voices_by_language: Mapping[str, tuple[str, ...]]
+    voices_by_language_q4: Mapping[str, tuple[str, ...]] | None = None
 
     def __post_init__(self) -> None:
         if not self.identifier or self.identifier.strip() != self.identifier:
@@ -29,6 +30,23 @@ class EngineDescriptor:
                 {language: tuple(voices) for language, voices in self.voices_by_language.items()}
             ),
         )
+        if self.voices_by_language_q4 is not None:
+            for language, voices in self.voices_by_language_q4.items():
+                if language not in self.languages:
+                    raise ValueError(
+                        f"Q4 voices language {language} not in engine languages"
+                    )
+                if len(set(voices)) != len(voices) or any(not voice for voice in voices):
+                    raise ValueError(
+                        f"engine Q4 voices for {language} must be nonempty and unique"
+                    )
+            object.__setattr__(
+                self,
+                "voices_by_language_q4",
+                MappingProxyType(
+                    {language: tuple(voices) for language, voices in self.voices_by_language_q4.items()}
+                ),
+            )
 
 
 @dataclass(frozen=True)

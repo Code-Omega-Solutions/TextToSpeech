@@ -27,6 +27,10 @@ const catalog = {
         "de-DE": ["Henrik"],
         "en-US": ["default"],
       },
+      q4_voices: {
+        "de-DE": ["de-male", "de-female"],
+        "en-US": ["en-male", "en-female"],
+      },
     },
     {
       id: "unavailable-engine",
@@ -95,15 +99,80 @@ test("populates only available engines and filters choices by language", async (
     await voice
       .locator("option")
       .evaluateAll((options) => options.map((option) => option.value)),
-  ).toEqual(["", "Henrik"]);
+  ).toEqual(["", "Henrik", "de-male", "de-female"]);
   expect(
     await voice
       .locator("option")
       .evaluateAll((options) => options.map((option) => option.textContent)),
-  ).toEqual(["Engine default", "Henrik"]);
+  ).toEqual([
+    "Engine default",
+    "Henrik",
+    "Male (German) [Q4]",
+    "Female (German) [Q4]",
+  ]);
   await expect(page.locator("#discovery-status")).toHaveText(
     "Speech options are ready.",
   );
+});
+
+test("filters Phonon voices by gender and exposes Q4 badges", async ({
+  page,
+}) => {
+  let payload;
+  await page.route(`**${speechPath}`, (route) => {
+    payload = route.request().postDataJSON();
+    return route.fulfill({
+      contentType: "audio/wav",
+      headers: { "X-Speech-Backend": "phonon", "X-Speech-Fallback": "false" },
+      body: audio,
+    });
+  });
+  await open(page);
+  await page.locator("#language").selectOption("en-US");
+  await page.locator("#engine").selectOption("phonon");
+
+  expect(
+    await page
+      .locator("#voice option")
+      .evaluateAll((options) => options.map((option) => option.value)),
+  ).toEqual(["", "default", "en-male", "en-female"]);
+
+  await page.locator("#gender").selectOption("male");
+  expect(
+    await page
+      .locator("#voice option")
+      .evaluateAll((options) => options.map((option) => option.value)),
+  ).toEqual(["", "en-male"]);
+  await expect(page.locator("#voice")).toContainText("[Q4]");
+  await expect(page.locator("#voice")).toHaveValue("en-male");
+  await page.locator("#speech-text").fill("Test male voice");
+  await page.locator("#generate").click();
+  await expect(page.locator("#speech-engine-disclosure")).toHaveText(
+    "Actual engine: phonon. No fallback.",
+  );
+  expect(payload).toMatchObject({
+    language: "en-US",
+    model: "phonon",
+    voice: "en-male",
+  });
+
+  await page.locator("#gender").selectOption("female");
+  expect(
+    await page
+      .locator("#voice option")
+      .evaluateAll((options) => options.map((option) => option.value)),
+  ).toEqual(["", "en-female"]);
+  await expect(page.locator("#voice")).toHaveValue("en-female");
+  await page.locator("#speech-text").fill("Test female voice");
+  await page.locator("#generate").click();
+  await expect(page.locator("#speech-engine-disclosure")).toHaveText(
+    "Actual engine: phonon. No fallback.",
+  );
+  expect(payload).toMatchObject({
+    language: "en-US",
+    model: "phonon",
+    voice: "en-female",
+  });
 });
 
 for (const [language, voice] of [["en-US", "default"], ["de-DE", "Henrik"]]) {

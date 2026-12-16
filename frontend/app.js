@@ -246,6 +246,10 @@ function renderVoices(engine, preferredVoice = voiceSelect.value) {
     if (gender === "all") return true;
     return voiceGender(voice) === gender;
   });
+  const gender = genderSelect.value;
+  if (gender !== "all" && !preferredVoice && voices.length > 0) {
+    preferredVoice = voices[0];
+  }
   setOptions(
     voiceSelect,
     ["", ...voices],

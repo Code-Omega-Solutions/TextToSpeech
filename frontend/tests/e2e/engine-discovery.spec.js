@@ -118,6 +118,15 @@ test("populates only available engines and filters choices by language", async (
 test("filters Phonon voices by gender and exposes Q4 badges", async ({
   page,
 }) => {
+  let payload;
+  await page.route(`**${speechPath}`, (route) => {
+    payload = route.request().postDataJSON();
+    return route.fulfill({
+      contentType: "audio/wav",
+      headers: { "X-Speech-Backend": "phonon", "X-Speech-Fallback": "false" },
+      body: audio,
+    });
+  });
   await open(page);
   await page.locator("#language").selectOption("en-US");
   await page.locator("#engine").selectOption("phonon");
@@ -135,6 +144,17 @@ test("filters Phonon voices by gender and exposes Q4 badges", async ({
       .evaluateAll((options) => options.map((option) => option.value)),
   ).toEqual(["", "en-male"]);
   await expect(page.locator("#voice")).toContainText("[Q4]");
+  await expect(page.locator("#voice")).toHaveValue("en-male");
+  await page.locator("#speech-text").fill("Test male voice");
+  await page.locator("#generate").click();
+  await expect(page.locator("#speech-engine-disclosure")).toHaveText(
+    "Actual engine: phonon. No fallback.",
+  );
+  expect(payload).toMatchObject({
+    language: "en-US",
+    model: "phonon",
+    voice: "en-male",
+  });
 
   await page.locator("#gender").selectOption("female");
   expect(
@@ -142,6 +162,17 @@ test("filters Phonon voices by gender and exposes Q4 badges", async ({
       .locator("#voice option")
       .evaluateAll((options) => options.map((option) => option.value)),
   ).toEqual(["", "en-female"]);
+  await expect(page.locator("#voice")).toHaveValue("en-female");
+  await page.locator("#speech-text").fill("Test female voice");
+  await page.locator("#generate").click();
+  await expect(page.locator("#speech-engine-disclosure")).toHaveText(
+    "Actual engine: phonon. No fallback.",
+  );
+  expect(payload).toMatchObject({
+    language: "en-US",
+    model: "phonon",
+    voice: "en-female",
+  });
 });
 
 for (const [language, voice] of [["en-US", "default"], ["de-DE", "Henrik"]]) {

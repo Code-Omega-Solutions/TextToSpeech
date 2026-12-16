@@ -202,6 +202,9 @@ class SpeechService:
                     ready=self._phonon_engine_ready,
                     synthesize=self._synthesize_phonon,
                     voice_catalog=self._phonon_voice_catalog,
+                    q4_voice_catalog=lambda: self.phonon_engine.voice_catalog(
+                        quantization="q4k"
+                    ),
                 ),
             )
         )

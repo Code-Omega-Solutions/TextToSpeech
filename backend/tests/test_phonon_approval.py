@@ -64,6 +64,83 @@ def test_approval_loader_accepts_only_complete_operator_reviewed_fixture(tmp_pat
     assert approval.voices_by_language["de-DE"] == ("fixture-de-voice",)
 
 
+def test_approval_loader_accepts_q4_models_and_voices(tmp_path):
+    document = valid_approval_document()
+    document["models_q4"] = {
+        "en-US": {
+            "tag": "fixture-q4-en",
+            "digest": "sha256:" + "d" * 64,
+            "source_url": "https://models.invalid/q4-en",
+            "source_revision": "fixture-q4-en-revision",
+            "terms_url": "https://models.invalid/q4-en/terms",
+            "terms_revision": "fixture-q4-en-terms",
+            "terms_status": "approved",
+            "license": "CC BY-NC 4.0",
+        },
+        "de-DE": {
+            "tag": "fixture-q4-de",
+            "digest": "sha256:" + "e" * 64,
+            "source_url": "https://models.invalid/q4-de",
+            "source_revision": "fixture-q4-de-revision",
+            "terms_url": "https://models.invalid/q4-de/terms",
+            "terms_revision": "fixture-q4-de-terms",
+            "terms_status": "approved",
+            "license": "CC BY-NC 4.0",
+        },
+    }
+    document["models_q4"]["en-GB"] = dict(document["models_q4"]["en-US"])
+    document["voices_q4"] = {
+        "en-US": {
+            "ids": ["q4-en-male", "q4-en-female"],
+            "default": "q4-en-male",
+            "source_url": "https://voices.invalid/q4-en",
+            "source_revision": "fixture-q4-en-voice-revision",
+            "terms_url": "https://voices.invalid/q4-en/terms",
+            "terms_revision": "fixture-q4-en-voice-terms",
+            "terms_status": "approved",
+        },
+        "de-DE": {
+            "ids": ["q4-de-male", "q4-de-female"],
+            "default": "q4-de-male",
+            "source_url": "https://voices.invalid/q4-de",
+            "source_revision": "fixture-q4-de-voice-revision",
+            "terms_url": "https://voices.invalid/q4-de/terms",
+            "terms_revision": "fixture-q4-de-voice-terms",
+            "terms_status": "approved",
+        },
+    }
+    document["voices_q4"]["en-GB"] = dict(document["voices_q4"]["en-US"])
+    approval_file = tmp_path / "approval.json"
+    approval_file.write_text(json.dumps(document), encoding="utf-8")
+
+    approval = load_phonon_approval(str(approval_file))
+
+    assert approval is not None
+    assert approval.voices_by_language_q4["en-US"] == (
+        "q4-en-male",
+        "q4-en-female",
+    )
+    assert approval.voices_by_language_q4["de-DE"] == (
+        "q4-de-male",
+        "q4-de-female",
+    )
+    assert approval.model_digests_by_language_q4["de-DE"] == "sha256:" + "e" * 64
+    assert approval.default_voices_by_language_q4["de-DE"] == "q4-de-male"
+    assert approval.voices_by_language_q4["en-GB"] == ("q4-en-male", "q4-en-female")
+
+
+@pytest.mark.parametrize("extra_section", ["models_q4", "voices_q4"])
+def test_approval_loader_rejects_unpaired_q4_locales(tmp_path, extra_section):
+    document = valid_approval_document()
+    document["models_q4"] = {}
+    document["voices_q4"] = {}
+    document[extra_section]["en-GB"] = {}
+    approval_file = tmp_path / "approval.json"
+    approval_file.write_text(json.dumps(document), encoding="utf-8")
+
+    assert load_phonon_approval(str(approval_file)) is None
+
+
 def test_approval_loader_accepts_existing_us_english_and_german_profile(tmp_path):
     document = valid_approval_document()
     document["models"].pop("en-GB")
@@ -87,6 +164,7 @@ def test_approval_loader_rejects_non_object_document(tmp_path):
     "change",
     [
         lambda document: document.update(status="draft"),
+        lambda document: document.update(intended_use="commercial"),
         lambda document: document.pop("models"),
         lambda document: document["models"]["de-DE"].update(terms_status="unreviewed"),
         lambda document: document["models"]["en-US"].pop("digest"),
@@ -137,6 +215,7 @@ def test_no_approval_never_attempts_endpoint_or_enables_engine(settings_factory)
         "languages": [],
         "voices": {},
         "q4_voices": {},
+        "voice_metadata": {},
     }
     with pytest.raises(SynthesisUnavailable):
         service.synthesize_reserved("hello", "en-US", 1, "wav", backend="phonon")

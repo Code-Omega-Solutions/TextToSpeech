@@ -3,7 +3,9 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Any
+from typing import Any, Literal
+
+from app.phonon_catalog import phonon_voice_metadata
 
 
 @dataclass(frozen=True)
@@ -56,11 +58,12 @@ class EngineRegistration:
     ready: Callable[[], bool]
     synthesize: Callable[..., Any]
     voice_catalog: Callable[[], Mapping[str, tuple[str, ...]]] | None = None
+    q4_voice_catalog: Callable[[], Mapping[str, tuple[str, ...]]] | None = None
 
     def is_available(self) -> bool:
         return bool(self.enabled() and self.ready())
 
-    def public_info(self) -> dict[str, object]:
+    def public_info(self, gender: Literal["all", "male", "female"] = "all") -> dict[str, object]:
         available = self.is_available()
         if self.voice_catalog is None:
             voices_by_language = self.descriptor.voices_by_language
@@ -76,26 +79,60 @@ class EngineRegistration:
             # A dynamically qualified engine must not advertise availability
             # before its approved voice catalog has been loaded.
             available = False
-        # Include Q4 quantized voices if available and configured
         q4_voices = {}
-        if self.descriptor.voices_by_language_q4 is not None and any(
-            self.descriptor.voices_by_language_q4.values()
-        ):
+        if available:
+            q4_catalog = (
+                self.q4_voice_catalog()
+                if self.q4_voice_catalog is not None
+                else self.descriptor.voices_by_language_q4 or {}
+            )
+            q4_voices = {
+                language: list(voices)
+                for language, voices in q4_catalog.items()
+                if language in languages and voices
+            }
+        public_voices = {
+            language: list(voices)
+            for language, voices in voices_by_language.items()
+            if language in languages
+        }
+        metadata: dict[str, dict[str, dict[str, str]]] = {}
+        if self.descriptor.identifier == "phonon":
             for language in languages:
-                q4_voices[language] = list(
-                    self.descriptor.voices_by_language_q4.get(language, ())
-                )
-        return {
+                locale_metadata = {}
+                for voice in (*voices_by_language.get(language, ()), *q4_voices.get(language, ())):
+                    details = phonon_voice_metadata(language, voice)
+                    if details is not None:
+                        locale_metadata[voice] = details
+                if locale_metadata:
+                    metadata[language] = locale_metadata
+        if gender != "all":
+            def matches(language: str, voice: str) -> bool:
+                return metadata.get(language, {}).get(voice, {}).get("gender") == gender
+
+            public_voices = {
+                language: [voice for voice in voices if matches(language, voice)]
+                for language, voices in public_voices.items()
+            }
+            q4_voices = {
+                language: [voice for voice in voices if matches(language, voice)]
+                for language, voices in q4_voices.items()
+            }
+            metadata = {
+                language: {voice: details for voice, details in voices.items()
+                           if details["gender"] == gender}
+                for language, voices in metadata.items()
+            }
+        info: dict[str, object] = {
             "id": self.descriptor.identifier,
             "available": available,
             "languages": list(languages),
-            "voices": {
-                language: list(voices)
-                for language, voices in voices_by_language.items()
-                if language in languages
-            },
+            "voices": public_voices,
             "q4_voices": q4_voices,
         }
+        if self.descriptor.identifier == "phonon":
+            info["voice_metadata"] = metadata
+        return info
 
 
 class EngineRegistry:
@@ -111,5 +148,5 @@ class EngineRegistry:
     def resolve(self, identifier: str) -> EngineRegistration | None:
         return self._engines.get(identifier)
 
-    def catalog(self) -> list[dict[str, object]]:
-        return [self._engines[key].public_info() for key in sorted(self._engines)]
+    def catalog(self, gender: Literal["all", "male", "female"] = "all") -> list[dict[str, object]]:
+        return [self._engines[key].public_info(gender) for key in sorted(self._engines)]

@@ -175,6 +175,64 @@ test("filters Phonon voices by gender and exposes Q4 badges", async ({
   });
 });
 
+test("filters source-backed UK and German voices without guessing unknown genders", async ({ page }) => {
+  const groups = {
+    "en-GB": {
+      female: ["6PWnV0Nq4wu7RVBT", "Freya", "Pippa", "Elodie-Rose", "Imogen", "Lottie", "Bryony"],
+      male: ["Alfie", "Hugh", "Edwin", "Spencer", "Toby", "Teddy"],
+    },
+    "de-DE": {
+      female: ["Nele", "Jette", "Annika", "Jule", "Lotta", "Josefine", "Svea"],
+      male: ["Anton", "Mirko", "Mats", "Henrik", "Leon", "Mika"],
+    },
+  };
+  const q4Voices = Object.fromEntries(Object.entries(groups).map(([locale, group]) => [
+    locale, [...group.female, ...group.male, "unknown-female"],
+  ]));
+  const voiceMetadata = Object.fromEntries(Object.entries(groups).map(([locale, group]) => [
+    locale,
+    Object.fromEntries(Object.entries(group).flatMap(([gender, voices]) =>
+      voices.map((voice) => [voice, {
+        gender, name: voice === "6PWnV0Nq4wu7RVBT" ? "Maeve" : voice,
+      }]),
+    )),
+  ]));
+  await open(page, { json: { engines: [{
+    id: "phonon", available: true, languages: ["en-GB", "de-DE"],
+    voices: { "en-GB": ["default"], "de-DE": ["default"] },
+    q4_voices: q4Voices, voice_metadata: voiceMetadata,
+  }] } });
+
+  for (const [locale, group] of Object.entries(groups)) {
+    await page.locator("#language").selectOption(locale);
+    await page.locator("#gender").selectOption("all");
+    const options = () => page.locator("#voice option").evaluateAll(
+      (items) => items.map((item) => item.value),
+    );
+    expect(await options()).toEqual(["", "default", ...q4Voices[locale]]);
+    if (locale === "en-GB") {
+      await expect(page.locator("#voice option[value='6PWnV0Nq4wu7RVBT']")).toHaveText("Maeve [Q4]");
+    }
+    for (const gender of ["female", "male"]) {
+      await page.locator("#gender").selectOption(gender);
+      expect(await options()).toEqual(["", ...group[gender]]);
+    }
+  }
+});
+
+test("does not guess genders when the metadata-aware catalog has no known voices", async ({ page }) => {
+  await open(page, { json: { engines: [{
+    id: "phonon", available: true, languages: ["de-DE"],
+    voices: { "de-DE": ["unknown-female"] },
+    q4_voices: {}, voice_metadata: {},
+  }] } });
+  await page.locator("#language").selectOption("de-DE");
+  await page.locator("#gender").selectOption("female");
+  expect(await page.locator("#voice option").evaluateAll(
+    (items) => items.map((item) => item.value),
+  )).toEqual([""]);
+});
+
 for (const [language, voice] of [["en-US", "default"], ["de-DE", "Henrik"]]) {
   test(`submits ${language} Phonon selection and discloses the actual engine`, async ({ page }) => {
     let payload;

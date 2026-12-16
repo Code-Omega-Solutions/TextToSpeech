@@ -206,7 +206,11 @@ function normalizeCatalog(catalog) {
           ]),
         )
       : Object.fromEntries(languages.map((language) => [language, []]));
-    return [{ id: engine.id, languages, voices, q4Voices }];
+    const hasVoiceMetadata = Boolean(engine.voice_metadata && typeof engine.voice_metadata === "object");
+    const voiceMetadata = hasVoiceMetadata
+      ? engine.voice_metadata
+      : {};
+    return [{ id: engine.id, languages, voices, q4Voices, voiceMetadata, hasVoiceMetadata }];
   });
 }
 
@@ -244,7 +248,7 @@ function renderVoices(engine, preferredVoice = voiceSelect.value) {
   ].filter((voice) => {
     const gender = genderSelect.value;
     if (gender === "all") return true;
-    return voiceGender(voice) === gender;
+    return voiceGender(engine, language, voice) === gender;
   });
   const gender = genderSelect.value;
   if (gender !== "all" && !preferredVoice && voices.length > 0) {
@@ -256,14 +260,18 @@ function renderVoices(engine, preferredVoice = voiceSelect.value) {
     preferredVoice,
     (voice) => {
       if (!voice) return "Engine default";
-      const label = voiceDisplayNames.get(voice) || voice;
+      const name = engine.voiceMetadata[language]?.[voice]?.name;
+      const label = (typeof name === "string" && name) || voiceDisplayNames.get(voice) || voice;
       return q4Voices.has(voice) ? `${label} [Q4]` : label;
     },
   );
   voiceSelect.disabled = voices.length === 0;
 }
 
-function voiceGender(voice) {
+function voiceGender(engine, language, voice) {
+  const gender = engine.voiceMetadata[language]?.[voice]?.gender;
+  if (gender === "male" || gender === "female") return gender;
+  if (engine.hasVoiceMetadata) return "all";
   const normalized = voice.toLowerCase();
   if (normalized.includes("female")) return "female";
   if (normalized.includes("male")) return "male";

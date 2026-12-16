@@ -6,6 +6,7 @@ import logging
 import shutil
 import threading
 import time
+from typing import Literal
 
 from fastapi import APIRouter, Header, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
@@ -65,9 +66,12 @@ def build_router(settings: Settings, speech_service: SpeechService) -> APIRouter
     @api.get("/v1/audio/engines")
     async def list_speech_engines(
         authorization: str | None = Header(default=None, alias="Authorization"),
+        gender: Literal["all", "male", "female"] = "all",
     ) -> dict[str, object]:
         _authenticate(authorization, settings)
-        return {"engines": await run_in_threadpool(speech_service.engine_registry.catalog)}
+        return {
+            "engines": await run_in_threadpool(speech_service.engine_registry.catalog, gender)
+        }
 
     @api.post("/v1/audio/speech")
     async def create_speech(

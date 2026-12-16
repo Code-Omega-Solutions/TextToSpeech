@@ -167,6 +167,23 @@ digest-addressed local manifest rather than a mutable tag. An older or
 incompatible service is unavailable; digest-addressed model manifests must
 already be present in its local store.
 
+Optional `models_q4` and `voices_q4` approval sections must name the same
+locales already present in the ordinary approval record. Q4 discovery checks
+the approved model identity and speech capability; an unavailable Q4 model
+does not authorize its voices. When no voice is supplied, the original
+approved default remains in use. A specifically selected voice unavailable
+in either eligible catalog returns 503.
+
+For the 26 issue-31 UK and German voices, optional `voice_metadata` in engine
+discovery supplies a display name, gender and source catalog ID. Metadata is
+from the [Gradium voice catalog](https://huggingface.co/gradium/phonon-voices)
+at revision `48cc4f312168a83651a71485b58640f09ad4bc36`; it describes the
+catalog entry, not verification of the bytes behind a locally named voice.
+It never approves or installs voices. `GET /v1/audio/engines?gender=male`
+or `?gender=female` returns only voices with known matching metadata; omitted
+or `all` leaves the catalog unchanged. Unknown genders are excluded from
+filtered results.
+
 The optional `TTS_PHONON_RUNTIME=ptts` mode runs the official `ptts` Python
 runtime in-process instead of calling Ollama. For one checkpoint shared by
 English and German, set an absolute `TTS_PHONON_MODEL_PATH` and a pinned
@@ -180,6 +197,11 @@ runtime's CPU thread count (default `4`). Each approval record's language
 model ID must match its configured model, and its digest must match that
 language's local quantized weight file. The runtime rejects symlinked or
 group/world-writable weights and checks their SHA-256 before engine discovery.
+Q4-specific voice approvals apply only when the configured PTTS model ID and
+Q4K weight digest match the Q4 approval record. PTTS discovery also requires
+the approved voice's nonempty local embedding file; presence alone does not
+validate its contents. Ollama does not provide equivalent voice inventory
+verification here, so its approved voices may still fail at synthesis.
 
 The repository includes a local Ollama-Safetensors reassembly helper; use the
 official ptts quantizer from its pinned source tag to produce Q4K GGUF. The

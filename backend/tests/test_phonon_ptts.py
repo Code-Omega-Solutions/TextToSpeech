@@ -35,6 +35,10 @@ def ptts_settings(settings_factory, tmp_path, *, separate_models=False, **overri
     weights = model_directory / "model.q4k.gguf"
     weights.write_bytes(b"approved q4k weights")
     weights.chmod(0o644)
+    voice_directory = model_directory / "voices"
+    voice_directory.mkdir()
+    for name in ("fixture-en", "fixture-de", "fixture-q4"):
+        (voice_directory / f"{name}.safetensors").write_bytes(b"fixture")
     digest = "sha256:" + hashlib.sha256(weights.read_bytes()).hexdigest()
     approval = PhononApproval(
         models_by_language={"en-US": MODEL_ID, "de-DE": MODEL_ID},
@@ -63,6 +67,10 @@ def ptts_settings(settings_factory, tmp_path, *, separate_models=False, **overri
             language_weights = directory / "model.q4k.gguf"
             language_weights.write_bytes(f"approved {language} q4k weights".encode())
             language_weights.chmod(0o644)
+            voice_directory = directory / "voices"
+            voice_directory.mkdir()
+            for name in ("fixture-en", "fixture-de"):
+                (voice_directory / f"{name}.safetensors").write_bytes(b"fixture")
             model_digests[language] = "sha256:" + hashlib.sha256(
                 language_weights.read_bytes()
             ).hexdigest()
@@ -152,6 +160,71 @@ def test_ptts_loads_approved_local_q4k_and_streams_pcm(
     assert thread_counts == [4]
     assert instances[0].streams[0][0:2] == ("hello", "fixture-en")
     assert instances[0].streams[0][2].closed
+
+
+@pytest.mark.parametrize("matching_digest", [True, False])
+def test_ptts_q4_voices_require_matching_loaded_model(
+    monkeypatch, settings_factory, tmp_path, matching_digest
+):
+    class Q4TTS(FakeTTS):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.voices.append("fixture-q4")
+
+    monkeypatch.setitem(sys.modules, "ptts", fake_ptts(Q4TTS))
+    settings = ptts_settings(settings_factory, tmp_path)
+    approval = settings.phonon_approval
+    digest = approval.model_digests_by_language["en-US"] if matching_digest else "sha256:" + "0" * 64
+    approval = replace(
+        approval,
+        models_by_language_q4={"en-US": MODEL_ID},
+        model_digests_by_language_q4={"en-US": digest},
+        voices_by_language_q4={"en-US": ("fixture-q4",)},
+    )
+    engine = PhononEngine(replace(settings, phonon_approval=approval))
+
+    assert engine.voice_catalog(quantization="q4k") == (
+        {"en-US": ("fixture-q4",)} if matching_digest else {}
+    )
+    assert engine.synthesize_pcm("hello", "en-US", None)
+    if matching_digest:
+        assert engine.synthesize_pcm("hello", "en-US", "fixture-q4")
+    else:
+        with pytest.raises(PhononUnavailable):
+            engine.synthesize_pcm("hello", "en-US", "fixture-q4")
+
+
+def test_ptts_discovery_excludes_missing_approved_voice_files(
+    monkeypatch, settings_factory, tmp_path
+):
+    monkeypatch.setitem(sys.modules, "ptts", fake_ptts(FakeTTS))
+    settings = ptts_settings(settings_factory, tmp_path)
+    approval = replace(
+        settings.phonon_approval,
+        voices_by_language={"en-US": ("fixture-en", "missing", "default"),
+                            "de-DE": ("fixture-de",)},
+        models_by_language_q4={"en-US": MODEL_ID},
+        model_digests_by_language_q4={
+            "en-US": settings.phonon_approval.model_digests_by_language["en-US"]
+        },
+        voices_by_language_q4={"en-US": ("fixture-q4", "missing-q4")},
+    )
+    engine = PhononEngine(replace(settings, phonon_approval=approval))
+    assert engine.voice_catalog(language="en-US") == {"en-US": ("fixture-en",)}
+    assert engine.voice_catalog(language="en-US", quantization="q4k") == {
+        "en-US": ("fixture-q4",)
+    }
+    with pytest.raises(PhononUnavailable):
+        engine.synthesize_pcm("hello", "en-US", "missing")
+
+    default_file = Path(settings.phonon_model_path) / "default-voice.safetensors"
+    default_file.write_bytes(b"fixture")
+    assert engine.voice_catalog(language="en-US") == {"en-US": ("fixture-en", "default")}
+    (Path(settings.phonon_model_path) / "voices" / "fixture-en.safetensors").unlink()
+    assert engine.voice_catalog(language="en-US") == {}
+    assert not engine.is_available("en-US")
+    with pytest.raises(PhononUnavailable):
+        engine.synthesize_pcm("hello", "en-US", None)
 
 
 def test_ptts_uses_separate_approved_model_directories_per_language(

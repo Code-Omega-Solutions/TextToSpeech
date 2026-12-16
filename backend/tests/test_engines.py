@@ -55,6 +55,7 @@ def test_registry_catalog_reports_public_availability_and_voice_options():
                 "en-US": ["fixture-en-voice"],
             },
             "q4_voices": {},
+            "voice_metadata": {},
         },
     ]
 
@@ -67,6 +68,32 @@ def test_registry_rejects_duplicate_identifiers():
 def test_descriptor_rejects_voices_for_unsupported_languages():
     with pytest.raises(ValueError, match="supported language"):
         EngineDescriptor("phonon", ("en-US",), {"de-DE": ("fixture-voice",)})
+
+
+def test_dynamic_q4_catalog_overrides_static_approval_and_unavailable_engine():
+    descriptor = EngineDescriptor(
+        "phonon",
+        ("en-US",),
+        {"en-US": ("default",)},
+        {"en-US": ("not-installed",)},
+    )
+    registration = EngineRegistration(
+        descriptor,
+        lambda: True,
+        lambda: True,
+        lambda *_args: None,
+        q4_voice_catalog=lambda: {"en-US": ("installed",)},
+    )
+    assert registration.public_info()["q4_voices"] == {"en-US": ["installed"]}
+
+    unavailable = EngineRegistration(
+        descriptor,
+        lambda: False,
+        lambda: True,
+        lambda *_args: None,
+        q4_voice_catalog=lambda: pytest.fail("unavailable engine was queried"),
+    )
+    assert unavailable.public_info()["q4_voices"] == {}
 
 
 def test_catalog_uses_dynamic_voice_availability():
@@ -109,6 +136,7 @@ def test_phonon_is_disabled_without_explicit_approval(settings_factory):
         "languages": [],
         "voices": {},
         "q4_voices": {},
+        "voice_metadata": {},
     }
 
 
@@ -129,6 +157,7 @@ def test_phonon_catalog_uses_only_explicitly_approved_fixture_voices(settings_fa
             "en-GB": ["fixture-uk-voice"],
         },
         "q4_voices": {},
+        "voice_metadata": {},
     }
 
 

@@ -129,24 +129,46 @@ class PhononEngine:
     ) -> dict[str, tuple[str, ...]]:
         if not self.is_configured():
             return {}
+        approval = self.settings.phonon_approval
+        if quantization == "q4k" and not approval.voices_by_language_q4:
+            return {}
         if self.settings.phonon_runtime == "ptts":
-            approval = self.settings.phonon_approval
-            if quantization is not None and quantization == "q4k":
-                return {
+            if quantization == "q4k":
+                candidates = {
                     locale: voices
                     for locale, voices in approval.voices_by_language_q4.items()
+                    if (language is None or locale == language)
+                    and self.settings.phonon_quant == "q4k"
+                    and approval.models_by_language_q4.get(locale)
+                    == self.settings.phonon_model_id_for(locale)
+                    and approval.model_digests_by_language_q4.get(locale)
+                    == self._ptts_weight_digests.get(locale)
+                    and locale in self._ptts_weight_digests
+                }
+            else:
+                candidates = {
+                    locale: voices
+                    for locale, voices in approval.voices_by_language.items()
                     if language is None or locale == language
                 }
-            return {
-                locale: voices
-                for locale, voices in approval.voices_by_language.items()
-                if language is None or locale == language
-            }
+            result = {}
+            for locale, approved_voices in candidates.items():
+                model_path = self.settings.phonon_model_path_for(locale)
+                if not model_path:
+                    continue
+                directory = Path(model_path).expanduser()
+                voices = tuple(
+                    voice for voice in approved_voices
+                    if self._ptts_voice_file_exists(directory, voice)
+                )
+                default_voice = approval.default_voices_by_language.get(locale)
+                if voices and (quantization == "q4k" or default_voice in voices):
+                    result[locale] = voices
+            return result
         try:
             installed = self.installed_model_digests(deadline)
         except PhononUnavailable:
             return {}
-        approval = self.settings.phonon_approval
         voices = {}
         for locale, tag in approval.models_by_language.items():
             if language is not None and locale != language:
@@ -164,19 +186,44 @@ class PhononEngine:
             capabilities = manifest.get("capabilities") if isinstance(manifest, dict) else None
             if isinstance(capabilities, list) and "speech" in capabilities:
                 voices[locale] = approval.voices_by_language[locale]
-        # Include Q4 quantized voices only if normal availability passed
-        if quantization is not None and quantization == "q4k":
-            if not voices:
-                return {}
+        if quantization == "q4k":
             q4_voices = {}
-            for locale in approval.models_by_language:
-                if language is not None and locale != language:
-                    continue
+            for locale in voices:
                 locale_voices = approval.voices_by_language_q4.get(locale, ())
-                if locale_voices:
-                    q4_voices[locale] = locale_voices
+                q4_tag = approval.models_by_language_q4.get(locale)
+                q4_digest = approval.model_digests_by_language_q4.get(locale)
+                if (
+                    locale_voices
+                    and q4_tag
+                    and q4_digest
+                    and installed.get(q4_tag) == q4_digest
+                ):
+                    try:
+                        manifest = self._read_json(
+                            "/api/show", deadline,
+                            {"model": q4_digest.replace("sha256:", "sha256-", 1)},
+                        )
+                    except PhononUnavailable:
+                        continue
+                    capabilities = manifest.get("capabilities") if isinstance(manifest, dict) else None
+                    if isinstance(capabilities, list) and "speech" in capabilities:
+                        q4_voices[locale] = locale_voices
             return q4_voices
         return voices
+
+    @staticmethod
+    def _ptts_voice_file_exists(directory: Path, voice: str) -> bool:
+        if not voice or voice in {".", ".."} or "/" in voice or "\\" in voice:
+            return False
+        path = (
+            directory / "default-voice.safetensors"
+            if voice == "default"
+            else directory / "voices" / f"{voice}.safetensors"
+        )
+        try:
+            return path.is_file() and path.stat().st_size > 0
+        except OSError:
+            return False
 
     def installed_model_digests(self, deadline: float | None = None) -> dict[str, str]:
         version = self._read_json("/api/version", deadline)
@@ -244,7 +291,7 @@ class PhononEngine:
         quantization: str | None = "q4k",
         cancel_event: Event | None = None,
         deadline: float | None = None,
-) -> bytes:
+    ) -> bytes:
         if cancel_event is not None and cancel_event.is_set():
             raise PhononFailure
         started = time.monotonic()
@@ -254,35 +301,32 @@ class PhononEngine:
         )
         if self.settings.phonon_runtime == "ptts":
             return self._synthesize_ptts(
-                text, language, voice, cancel_event, operation_deadline
+                text, language, voice, quantization, cancel_event, operation_deadline
             )
         if not self.is_available(language, operation_deadline):
             raise PhononUnavailable
         approval = self.settings.phonon_approval
         # Determine the effective model digest and voices based on quantization tier
         # Priority: Q4 first, fall back to default if Q4 model not available
-        q4_digest = approval.model_digests_by_language.get(language)
+        q4_digest = approval.model_digests_by_language_q4.get(language)
         default_digest = approval.model_digests_by_language.get(language)
-        q4_voices = approval.voices_by_language_q4.get(language, ())
+        q4_catalog = (
+            self.voice_catalog(operation_deadline, language, "q4k")
+            if quantization == "q4k"
+            else {}
+        )
+        q4_voices = q4_catalog.get(language, ())
         default_voices = approval.voices_by_language.get(language, ())
+        selected_voice = voice or approval.default_voices_by_language.get(language)
 
         if quantization == "q4k" and q4_digest and q4_voices:
-            # Use Q4 quantization if available
             digest = q4_digest
-            selected_voice = voice or approval.default_voices_by_language.get(language)
             if selected_voice not in q4_voices:
-                # Fallback: try default quantization if selected Q4 voice not available
-                if default_digest and default_voices:
-                    digest = default_digest
-                    selected_voice = voice or approval.default_voices_by_language.get(language)
-                    if selected_voice not in default_voices:
-                        raise PhononUnavailable
-                else:
+                if selected_voice not in default_voices:
                     raise PhononUnavailable
+                digest = default_digest
         else:
-            # Use default quantization
             digest = default_digest
-            selected_voice = voice or approval.default_voices_by_language.get(language)
             if selected_voice not in default_voices:
                 raise PhononUnavailable
 
@@ -446,6 +490,7 @@ class PhononEngine:
         text: str,
         language: str,
         voice: str | None,
+        quantization: str | None,
         cancel_event: Event | None,
         deadline: float,
     ) -> bytes:
@@ -459,7 +504,9 @@ class PhononEngine:
         approval = self.settings.phonon_approval
         if approval is None:
             raise PhononUnavailable
-        voices = approval.voices_by_language.get(language, ())
+        voices = self.voice_catalog(deadline, language).get(language, ())
+        if quantization == "q4k":
+            voices += self.voice_catalog(deadline, language, "q4k").get(language, ())
         selected_voice = voice or approval.default_voices_by_language.get(language)
         if selected_voice not in voices:
             raise PhononUnavailable

@@ -326,6 +326,8 @@ class PhononApproval:
     default_voices_by_language: dict[str, str]
     voices_by_language_q4: dict[str, tuple[str, ...]] = field(default_factory=dict)
     model_digests_by_language_q4: dict[str, str] = field(default_factory=dict)
+    models_by_language_q4: dict[str, str] = field(default_factory=dict)
+    default_voices_by_language_q4: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -358,6 +360,16 @@ class PhononApproval:
             self,
             "model_digests_by_language_q4",
             MappingProxyType(dict(self.model_digests_by_language_q4)),
+        )
+        object.__setattr__(
+            self,
+            "models_by_language_q4",
+            MappingProxyType(dict(self.models_by_language_q4)),
+        )
+        object.__setattr__(
+            self,
+            "default_voices_by_language_q4",
+            MappingProxyType(dict(self.default_voices_by_language_q4)),
         )
 
 
@@ -465,9 +477,12 @@ def load_phonon_approval(path: str | None) -> PhononApproval | None:
         if q4_model_records is not None or q4_voice_records is not None:
             if q4_model_records is None or q4_voice_records is None:
                 return None
+            if (
+                set(q4_model_records) != set(q4_voice_records)
+                or not set(q4_model_records).issubset(model_records)
+            ):
+                return None
             for language, model_record in q4_model_records.items():
-                if language not in _PHONON_REQUIRED_LANGUAGES:
-                    return None
                 voice_record = q4_voice_records.get(language)
                 if (
                     not isinstance(model_record, dict)
@@ -505,7 +520,16 @@ def load_phonon_approval(path: str | None) -> PhononApproval | None:
                 q4_digests[language] = model_record["digest"]
                 q4_voices[language] = tuple(voice_ids)
                 q4_defaults[language] = default_voice
-        return PhononApproval(models, digests, voices, defaults, q4_voices, q4_digests)
+        return PhononApproval(
+            models,
+            digests,
+            voices,
+            defaults,
+            q4_voices,
+            q4_digests,
+            q4_models,
+            q4_defaults,
+        )
     except (OSError, UnicodeError, TypeError, ValueError, json.JSONDecodeError):
         return None
 

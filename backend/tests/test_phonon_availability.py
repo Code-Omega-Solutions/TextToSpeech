@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from urllib.error import URLError
 
 import pytest
@@ -6,7 +7,14 @@ from fastapi.testclient import TestClient
 
 from app.main import create_app
 from app.services import SynthesisResult, SynthesisUnavailable
-from phonon_test_support import FakeOpener, FakeResponse, MODEL_DIGESTS, phonon_settings, request_payload
+from phonon_test_support import (
+    FakeOpener,
+    FakeResponse,
+    MODEL_DIGESTS,
+    approved_phonon_profile,
+    phonon_settings,
+    request_payload,
+)
 
 
 def test_unavailable_phonon_selection_never_falls_back_to_native(
@@ -68,6 +76,51 @@ def test_catalog_advertises_matching_installed_models(settings_factory):
     assert "sha256" not in response.text
 
 
+@pytest.mark.parametrize("q4_state", ["missing", "wrong-digest", "not-speech", "available"])
+def test_catalog_only_advertises_qualified_q4_models(settings_factory, q4_state):
+    q4_digest = "sha256:" + "d" * 64
+    approval = replace(
+        approved_phonon_profile(),
+        models_by_language_q4={"en-GB": "fixture-q4-en", "de-DE": "fixture-q4-de"},
+        model_digests_by_language_q4={"en-GB": q4_digest, "de-DE": q4_digest},
+        voices_by_language_q4={"en-GB": ("fixture-uk-q4",), "de-DE": ("fixture-de-q4",)},
+    )
+    settings = phonon_settings(settings_factory, phonon_approval=approval)
+    app = create_app(settings)
+    models = [
+        {"name": name, "digest": digest.removeprefix("sha256:")}
+        for name, digest in MODEL_DIGESTS.items()
+    ]
+    if q4_state != "missing":
+        models.append({
+            "name": "fixture-q4-en",
+            "digest": ("e" if q4_state == "wrong-digest" else "d") * 64,
+        })
+    opener = FakeOpener(tags=FakeResponse(
+        json.dumps({"models": models}).encode(), content_type="application/json"
+    ))
+
+    def service(request, *, timeout):
+        if (
+            q4_state == "not-speech"
+            and request.full_url.endswith("/api/show")
+            and request_payload(request)["model"] == "sha256-" + "d" * 64
+        ):
+            return FakeResponse(b'{"capabilities":["completion"]}', content_type="application/json")
+        return opener(request, timeout=timeout)
+
+    app.state.speech_service.phonon_engine._opener = service
+    response = TestClient(app).get(
+        "/v1/audio/engines",
+        headers={"Authorization": f"Bearer {settings.api_key}"},
+    )
+
+    phonon = next(item for item in response.json()["engines"] if item["id"] == "phonon")
+    assert phonon["q4_voices"] == (
+        {"en-GB": ["fixture-uk-q4"]} if q4_state == "available" else {}
+    )
+
+
 @pytest.mark.parametrize(
     "tags",
     [
@@ -104,7 +157,10 @@ def test_catalog_and_speech_fail_closed_for_unavailable_or_changed_models(
     catalog = client.get("/v1/audio/engines", headers=headers)
     phonon = next(item for item in catalog.json()["engines"] if item["id"] == "phonon")
     assert catalog.status_code == 200
-    assert phonon == {"id": "phonon", "available": False, "languages": [], "voices": {}, "q4_voices": {}}
+    assert phonon == {
+        "id": "phonon", "available": False, "languages": [], "voices": {},
+        "q4_voices": {}, "voice_metadata": {},
+    }
     assert "sha256" not in catalog.text
     assert "fixture-model" not in catalog.text
 

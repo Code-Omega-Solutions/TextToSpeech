@@ -5,6 +5,7 @@ const pasteTextButton = document.querySelector("#paste-text");
 const clearTextButton = document.querySelector("#clear-text");
 const engineSelect = document.querySelector("#engine");
 const voiceSelect = document.querySelector("#voice");
+const genderSelect = document.querySelector("#gender");
 const languageSelect = document.querySelector("#language");
 const speedInput = document.querySelector("#speed");
 const speedValue = document.querySelector("#speed-value");
@@ -189,7 +190,23 @@ function normalizeCatalog(catalog) {
           : [],
       ]),
     );
-    return [{ id: engine.id, languages, voices }];
+    const q4Voices = engine.q4_voices && typeof engine.q4_voices === "object"
+      ? Object.fromEntries(
+          languages.map((language) => [
+            language,
+            Array.isArray(engine.q4_voices[language])
+              ? [
+                  ...new Set(
+                    engine.q4_voices[language].filter(
+                      (voice) => typeof voice === "string" && voice.trim(),
+                    ),
+                  ),
+                ]
+              : [],
+          ]),
+        )
+      : Object.fromEntries(languages.map((language) => [language, []]));
+    return [{ id: engine.id, languages, voices, q4Voices }];
   });
 }
 
@@ -218,14 +235,35 @@ function renderVoices(engine, preferredVoice = voiceSelect.value) {
     voiceSelect.disabled = true;
     return;
   }
-  const voices = [...new Set(engine.voices[language] || [])];
+  const q4Voices = new Set(engine.q4Voices[language] || []);
+  const voices = [
+    ...new Set([
+      ...(engine.voices[language] || []),
+      ...(engine.q4Voices[language] || []),
+    ]),
+  ].filter((voice) => {
+    const gender = genderSelect.value;
+    if (gender === "all") return true;
+    return voiceGender(voice) === gender;
+  });
   setOptions(
     voiceSelect,
     ["", ...voices],
     preferredVoice,
-    (voice) => voiceDisplayNames.get(voice) || voice || "Engine default",
+    (voice) => {
+      if (!voice) return "Engine default";
+      const label = voiceDisplayNames.get(voice) || voice;
+      return q4Voices.has(voice) ? `${label} [Q4]` : label;
+    },
   );
   voiceSelect.disabled = voices.length === 0;
+}
+
+function voiceGender(voice) {
+  const normalized = voice.toLowerCase();
+  if (normalized.includes("female")) return "female";
+  if (normalized.includes("male")) return "male";
+  return "all";
 }
 
 function renderEngines(preferredEngine = engineSelect.value) {
@@ -319,6 +357,12 @@ async function loadEngineCatalog() {
 }
 
 languageSelect.addEventListener("change", () => renderEngines());
+genderSelect.addEventListener("change", () => {
+  const selectedEngine = availableEngines.find(
+    (engine) => engine.id === engineSelect.value,
+  );
+  if (selectedEngine) renderVoices(selectedEngine, "");
+});
 engineSelect.addEventListener("change", () => {
   const selectedEngine = availableEngines.find(
     (engine) => engine.id === engineSelect.value,

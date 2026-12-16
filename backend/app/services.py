@@ -234,7 +234,7 @@ class SpeechService:
         deadline = deadline or time.monotonic() + self.settings.request_timeout_seconds
         try:
             pcm = self.phonon_engine.synthesize_pcm(
-                text, language, voice, cancel_event, deadline
+                text, language, voice, quantization="q4k", cancel_event=cancel_event, deadline=deadline
             )
         except PhononAudioTooLarge as exc:
             raise AudioTooLarge from exc

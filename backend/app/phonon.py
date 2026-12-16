@@ -169,10 +169,12 @@ class PhononEngine:
             if not voices:
                 return {}
             q4_voices = {}
-            for locale, tag in approval.models_by_language.items():
+            for locale in approval.models_by_language:
                 if language is not None and locale != language:
                     continue
-                q4_voices[locale] = approval.voices_by_language_q4.get(locale, ())
+                locale_voices = approval.voices_by_language_q4.get(locale, ())
+                if locale_voices:
+                    q4_voices[locale] = locale_voices
             return q4_voices
         return voices
 
@@ -239,9 +241,10 @@ class PhononEngine:
         text: str,
         language: str,
         voice: str | None,
+        quantization: str | None = "q4k",
         cancel_event: Event | None = None,
         deadline: float | None = None,
-    ) -> bytes:
+) -> bytes:
         if cancel_event is not None and cancel_event.is_set():
             raise PhononFailure
         started = time.monotonic()
@@ -256,10 +259,40 @@ class PhononEngine:
         if not self.is_available(language, operation_deadline):
             raise PhononUnavailable
         approval = self.settings.phonon_approval
-        digest = approval.model_digests_by_language.get(language)
-        voices = approval.voices_by_language.get(language, ())
-        selected_voice = voice or approval.default_voices_by_language.get(language)
-        if not digest or selected_voice not in voices:
+        # Determine the effective model digest and voices based on quantization tier
+        # Priority: Q4 first, fall back to default if Q4 model not available
+        q4_digest = approval.model_digests_by_language.get(language)
+        default_digest = approval.model_digests_by_language.get(language)
+        q4_voices = approval.voices_by_language_q4.get(language, ())
+        default_voices = approval.voices_by_language.get(language, ())
+
+        if quantization == "q4k" and q4_digest and q4_voices:
+            # Use Q4 quantization if available
+            digest = q4_digest
+            selected_voice = voice or approval.default_voices_by_language.get(language)
+            if selected_voice not in q4_voices:
+                # Fallback: try default quantization if selected Q4 voice not available
+                if default_digest and default_voices:
+                    digest = default_digest
+                    selected_voice = voice or approval.default_voices_by_language.get(language)
+                    if selected_voice not in default_voices:
+                        raise PhononUnavailable
+                else:
+                    raise PhononUnavailable
+        else:
+            # Use default quantization
+            digest = default_digest
+            selected_voice = voice or approval.default_voices_by_language.get(language)
+            if selected_voice not in default_voices:
+                raise PhononUnavailable
+
+        # Validate selected voice is in the appropriate voice set
+        if quantization == "q4k" and q4_digest and q4_voices:
+            # Q4 was used (or attempted with fallback)
+            valid_voices = q4_voices if selected_voice in q4_voices else default_voices
+        else:
+            valid_voices = default_voices
+        if not digest or selected_voice not in valid_voices:
             raise PhononUnavailable
         maximum_pcm_bytes = max(0, self.settings.max_temp_bytes - _WAV_HEADER_BYTES)
         pcm_parts: list[bytes] = []

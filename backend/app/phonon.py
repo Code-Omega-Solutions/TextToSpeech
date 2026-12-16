@@ -161,7 +161,8 @@ class PhononEngine:
                     voice for voice in approved_voices
                     if self._ptts_voice_file_exists(directory, voice)
                 )
-                if voices:
+                default_voice = approval.default_voices_by_language.get(locale)
+                if voices and (quantization == "q4k" or default_voice in voices):
                     result[locale] = voices
             return result
         try:

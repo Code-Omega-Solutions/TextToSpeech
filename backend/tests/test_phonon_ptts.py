@@ -221,7 +221,10 @@ def test_ptts_discovery_excludes_missing_approved_voice_files(
     default_file.write_bytes(b"fixture")
     assert engine.voice_catalog(language="en-US") == {"en-US": ("fixture-en", "default")}
     (Path(settings.phonon_model_path) / "voices" / "fixture-en.safetensors").unlink()
-    assert engine.voice_catalog(language="en-US") == {"en-US": ("default",)}
+    assert engine.voice_catalog(language="en-US") == {}
+    assert not engine.is_available("en-US")
+    with pytest.raises(PhononUnavailable):
+        engine.synthesize_pcm("hello", "en-US", None)
 
 
 def test_ptts_uses_separate_approved_model_directories_per_language(

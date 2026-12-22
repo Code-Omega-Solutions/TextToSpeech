@@ -5,6 +5,7 @@ import time
 import wave
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -139,6 +140,27 @@ def test_macos_engine_uses_requested_available_voice(monkeypatch, settings_facto
     )
 
     assert result.actual_backend == "macos-say"
+
+
+@pytest.mark.parametrize("backend", ["macos-say", "phonon"])
+def test_code_summary_reaches_each_engine_without_source(monkeypatch, settings_factory, backend):
+    service = SpeechService(settings_factory())
+    calls = []
+
+    def synthesize(text, language, *args, **kwargs):
+        calls.append((text, language))
+        return "audio"
+
+    service.engine_registry = SimpleNamespace(
+        resolve=lambda _backend: SimpleNamespace(enabled=lambda: True, synthesize=synthesize)
+    )
+    monkeypatch.setattr(service, "_synthesize_phonon", synthesize)
+    result = service.synthesize_reserved(
+        "Before\n```py\nprint('secret_marker')\n```\nAfter",
+        "de-DE", 1, "wav", backend=backend,
+    )
+    assert result == "audio"
+    assert calls == [("Before\n\nPython-Codeblock. Es ruft print auf.\n\nAfter", "de-DE")]
 
 
 def test_speech_segments_add_sentence_and_paragraph_pauses():

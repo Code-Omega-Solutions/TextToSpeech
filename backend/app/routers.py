@@ -14,6 +14,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.config import Settings
 from app.language import resolve_language
+from app.markdown_preprocessing import MarkdownNestingLimitExceeded, strip_code_blocks
 from app.models import SpeechRequest
 from app.services import (
     AudioTooLarge,
@@ -92,7 +93,10 @@ def build_router(settings: Settings, speech_service: SpeechService) -> APIRouter
                 raise HTTPException(
                     status_code=503, detail="Speech synthesis is unavailable."
                 )
-            selected_language = resolve_language(payload, settings)
+            detection_payload = payload.model_copy(
+                update={"input": strip_code_blocks(payload.input)}
+            )
+            selected_language = resolve_language(detection_payload, settings)
             if not speech_service.try_acquire():
                 raise SynthesisCapacityExceeded
             cancel_event = threading.Event()
@@ -145,6 +149,11 @@ def build_router(settings: Settings, speech_service: SpeechService) -> APIRouter
         except HTTPException as exc:
             status_code = exc.status_code
             raise
+        except MarkdownNestingLimitExceeded as exc:
+            status_code = 422
+            raise HTTPException(
+                status_code=422, detail="Speech input exceeds the Markdown nesting limit."
+            ) from exc
         except SpeechSegmentLimitExceeded as exc:
             status_code = 422
             raise HTTPException(

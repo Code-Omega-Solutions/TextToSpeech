@@ -44,11 +44,14 @@ repository or relicensed here.
 
 ## Backend lockfile
 
-The [backend uv lockfile](./backend/uv.lock) contains 37 third-party package
-records across 36 package names (the remaining lock record is the project
+The [backend uv lockfile](./backend/uv.lock) contains 40 third-party package
+records across 39 package names (the remaining lock record is the project
 itself; NumPy has platform-specific variants). The lockfile is the pinned
 package/version/source inventory, not a bundle of every package's license
-text. The reviewed licenses are permissive or copyleft-with-conditions,
+text. The installed `markdown-it-py==4.4.0` and `mdurl==0.1.2` distributions
+include MIT license notices; `markdown-it-py` also includes its upstream
+`LICENSE.markdown-it`. Preserve these notices when redistributing the packages.
+The reviewed licenses are permissive or copyleft-with-conditions,
 including MIT, BSD variants, Apache-2.0, PSF-2.0, Zlib, CC0-1.0, and MPL-2.0
 (`certifi`). The new locked packages are `msgpack==1.2.4` (Apache-2.0),
 `httpx2==2.16.2` (BSD-3-Clause), `httpcore2==2.16.2` (BSD-3-Clause),

@@ -303,7 +303,7 @@ class SpeechService:
         deadline: float | None = None,
     ) -> SynthesisResult:
         # Preprocess text to convert markdown to plain text for TTS compatibility
-        text = preprocess_text_for_tts(text)
+        text = preprocess_text_for_tts(text, language=language)
         selected_backend = backend or self.settings.default_backend
         if selected_backend == "vibevoice":
             raise SynthesisUnavailable

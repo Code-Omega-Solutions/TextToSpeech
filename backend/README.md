@@ -111,8 +111,21 @@ dependencies and required voices. The speech endpoint is
 reading the body and has no fixed 5,000-unit text limit. It also applies bounded
 concurrency, timeout, output, and per-request temporary-storage limits.
 
+CommonMark fenced and indented code blocks, including those in lists and
+blockquotes, are replaced with a short English or German spoken description.
+Recognized fence labels identify Python, JavaScript, TypeScript, or shell;
+other labels and indented blocks receive a generic description. A simple Python
+`print` call is identified structurally; other code is not semantically
+summarized. Code is never executed or sent to a summarization service.
+An unclosed fence extends to the end of its containing block, and indented
+prose may be treated as code under CommonMark rules. Inline code retains its
+existing handling. Inputs exceeding the Markdown nesting limit are rejected
+with HTTP 422 rather than risking incomplete code-block detection.
+
 When no language is specified, short inputs use `TTS_DEFAULT_LANGUAGE`; longer
-inputs use language detection. An unsupported detection falls back to `en-US`.
+inputs use language detection after code blocks are removed. A code-only input
+uses the default language and speaks its code-block description. An unsupported
+detection falls back to `en-US`.
 Explicit supported languages bypass detection; unsupported explicit languages
 remain invalid.
 

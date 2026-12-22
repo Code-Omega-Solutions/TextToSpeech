@@ -7,6 +7,7 @@ requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115,<1",
     "langid>=1.1.6",
+    "markdown-it-py>=3,<5",
     "msgpack>=1.2.4,<2",
     "ptts>=0.8.5,<0.9",
     "pydantic>=2.9,<3",

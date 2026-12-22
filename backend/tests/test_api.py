@@ -2,6 +2,7 @@ import logging
 import asyncio
 import threading
 import time
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -84,6 +85,82 @@ def test_authentication_rejects_before_synthesis(settings, monkeypatch):
         json={"input": "Hello there", "language": "en-US"},
     )
     assert response.status_code == 401
+
+
+@pytest.mark.parametrize(
+    ("text", "explicit_language", "expected_language", "expected_text", "detect"),
+    [
+        (
+            "This is sufficiently long English prose.\n```py\nprint('secret_marker')\n```",
+            None, "de-DE",
+            "This is sufficiently long English prose.\n\nPython-Codeblock. Es ruft print auf.",
+            True,
+        ),
+        ("```py\nprint('secret_marker')\n```", None, "de-DE",
+         "Python-Codeblock. Es ruft print auf.", False),
+        ("```py\nprint('secret_marker')\n```", "en-GB", "en-GB",
+         "Python code block. It calls print.", False),
+    ],
+)
+def test_language_detection_ignores_code_and_synthesizes_summary(
+    settings_factory, monkeypatch, text, explicit_language, expected_language, expected_text, detect
+):
+    settings = settings_factory(default_language="de-DE")
+    app = create_app(settings)
+    classifier_inputs = []
+    spoken = []
+
+    def classify(value):
+        classifier_inputs.append(value)
+        return "de-DE"
+
+    def synthesize(value, language, *_args):
+        spoken.append((value, language))
+        return SynthesisResult(b"audio", "audio/wav", "speech.wav")
+
+    monkeypatch.setattr("app.language.detect_language", classify)
+    app.state.speech_service.engine_registry = SimpleNamespace(
+        resolve=lambda _backend: SimpleNamespace(enabled=lambda: True, synthesize=synthesize)
+    )
+    payload = {"input": text, "response_format": "wav"}
+    if explicit_language:
+        payload["language"] = explicit_language
+    response = TestClient(app).post(
+        "/v1/audio/speech", json=payload,
+        headers={"Authorization": f"Bearer {settings.api_key}"},
+    )
+    assert response.status_code == 200
+    assert spoken == [(expected_text, expected_language)]
+    if detect:
+        assert len(classifier_inputs) == 1
+        assert "English prose" in classifier_inputs[0]
+        assert "secret" not in classifier_inputs[0]
+        assert "code block" not in classifier_inputs[0]
+    else:
+        assert not classifier_inputs
+
+
+def test_excessive_markdown_nesting_is_rejected_before_detection_and_synthesis(
+    settings, monkeypatch
+):
+    app = create_app(settings)
+    monkeypatch.setattr(
+        "app.language.detect_language",
+        lambda _text: pytest.fail("language detection must not receive unchecked input"),
+    )
+    monkeypatch.setattr(
+        app.state.speech_service, "synthesize_reserved",
+        lambda *_args: pytest.fail("synthesis must not receive unchecked input"),
+    )
+    prefix = "> " * 64
+    text = f"{prefix}```py\n{prefix}secret_marker\n{prefix}```\n"
+    response = TestClient(app).post(
+        "/v1/audio/speech", json={"input": text},
+        headers={"Authorization": f"Bearer {settings.api_key}"},
+    )
+    assert response.status_code == 422
+    assert response.json() == {"detail": "Speech input exceeds the Markdown nesting limit."}
+    assert "secret_marker" not in response.text
 
 
 def test_explicitly_disabled_auth_accepts_requests_without_bearer(settings_factory, monkeypatch):

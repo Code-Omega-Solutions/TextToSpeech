@@ -10,7 +10,7 @@ Supported markdown features conversion:
 - Links [text](url) -> text preserved, URL stripped (or kept as plain text)
 - Tables -> converted to plain text rows
 - Lists (* item, - item) -> items preserved
-- Code blocks -> stripped (or preserved as preformatted text)
+- Code blocks -> replaced with short descriptions
 - Horizontal rules (---) -> stripped
 - Blockquotes (> text) -> text preserved
 - Images (![alt](url)) -> alt text preserved, URL stripped
@@ -18,14 +18,76 @@ Supported markdown features conversion:
 """
 
 import re
-from typing import Optional
+from collections.abc import Callable
+
+from markdown_it import MarkdownIt
+from markdown_it.token import Token
 
 
-def markdown_to_plain_text(markdown_text: str) -> str:
+_CODE_LANGUAGES = {
+    "python": "Python", "py": "Python",
+    "javascript": "JavaScript", "js": "JavaScript",
+    "typescript": "TypeScript", "ts": "TypeScript",
+    "bash": "Shell", "sh": "Shell", "shell": "Shell",
+}
+_SIMPLE_PRINT = re.compile(
+    r"""print[ \t]*\([ \t]*(?:'[^'"\\\r\n]*'|"[^'"\\\r\n]*")[ \t]*\)"""
+)
+_MAX_MARKDOWN_NESTING = 64
+
+
+class MarkdownNestingLimitExceeded(ValueError):
+    """Markdown nesting exceeds the safe parsing limit."""
+
+
+def _replace_code_blocks(text: str, replacement: Callable[[Token], str]) -> str:
+    """Replace parser-identified source lines, retaining all other source lines."""
+    tokens = MarkdownIt("commonmark", {"maxNesting": _MAX_MARKDOWN_NESTING}).parse(text)
+    # The parser silently skips container contents when its nesting limit is reached.
+    if any(token.nesting == 1 and token.level >= _MAX_MARKDOWN_NESTING - 1 for token in tokens):
+        raise MarkdownNestingLimitExceeded
+    blocks = (
+        token for token in tokens
+        if token.type in {"fence", "code_block"} and token.map is not None
+    )
+    lines = re.findall(r"[^\r\n]*(?:\r\n|\r|\n|$)", text)
+    parts: list[str] = []
+    previous_end = 0
+    for token in blocks:
+        assert token.map is not None
+        start, end = token.map
+        parts.append("".join(lines[previous_end:start]))
+        parts.append(replacement(token))
+        previous_end = end
+    parts.append("".join(lines[previous_end:]))
+    return "".join(parts)
+
+
+def strip_code_blocks(text: str) -> str:
+    """Remove code blocks for language detection without changing other lines."""
+    return _replace_code_blocks(text, lambda _token: "\n")
+
+
+def _code_block_summary(token: Token, language: str) -> str:
+    info = token.info.split()
+    code_language = _CODE_LANGUAGES.get(info[0].casefold()) if info else None
+    if language == "de-DE":
+        summary = f"{code_language}-Codeblock." if code_language else "Codeblock."
+        print_description = "Es ruft print auf."
+    else:
+        summary = f"{code_language} code block." if code_language else "Code block."
+        print_description = "It calls print."
+    if code_language == "Python" and _SIMPLE_PRINT.fullmatch(token.content.strip()):
+        summary += f" {print_description}"
+    return f"\n\n{summary}\n\n"
+
+
+def markdown_to_plain_text(markdown_text: str, language: str = "en-US") -> str:
     """Convert markdown-formatted text to plain text suitable for TTS.
 
     Args:
         markdown_text: The markdown-formatted text to convert.
+        language: The resolved speech locale used for code descriptions.
 
     Returns:
         Plain text with markdown formatting removed, readable content preserved.
@@ -41,10 +103,10 @@ def markdown_to_plain_text(markdown_text: str) -> str:
     if not markdown_text:
         return markdown_text
 
-    text = markdown_text
-
-    # Remove code blocks (``` ... ```)
-    text = re.sub(r"```[\s\S]*?```", "", text)
+    text = _replace_code_blocks(
+        markdown_text, lambda token: _code_block_summary(token, language)
+    )
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
     # Remove inline code (`text`)
     text = re.sub(r"`[^`]+`", "", text)
 
@@ -88,7 +150,7 @@ def markdown_to_plain_text(markdown_text: str) -> str:
 
     # Clean up multiple whitespaces, but preserve paragraph breaks (\n\n)
     # First replace \n\n with a placeholder, then collapse other whitespace, then restore
-    text = re.sub(r"\n\n", "\x00PARAGRAPH_BREAK\x00", text)
+    text = re.sub(r"\n[ \t]*\n(?:[ \t]*\n)*", "\x00PARAGRAPH_BREAK\x00", text)
     text = re.sub(r"\s+", " ", text)
     text = text.replace("\x00PARAGRAPH_BREAK\x00", "\n\n")
 
@@ -173,7 +235,9 @@ def _table_rows_to_plain(rows: list[str]) -> list[str]:
     return plain_lines
 
 
-def preprocess_text_for_tts(text: str, convert_markdown: bool = True) -> str:
+def preprocess_text_for_tts(
+    text: str, convert_markdown: bool = True, language: str = "en-US"
+) -> str:
     """Preprocess text for TTS synthesis.
 
     Converts markdown formatting to plain text if requested, then performs
@@ -183,6 +247,7 @@ def preprocess_text_for_tts(text: str, convert_markdown: bool = True) -> str:
         text: The input text to preprocess.
         convert_markdown: Whether to convert markdown formatting. If False,
             text is returned as-is (after basic cleaning).
+        language: The resolved speech locale used for code descriptions.
 
     Returns:
         Preprocessed text ready for TTS synthesis.
@@ -191,7 +256,7 @@ def preprocess_text_for_tts(text: str, convert_markdown: bool = True) -> str:
         return text
 
     if convert_markdown:
-        text = markdown_to_plain_text(text)
+        text = markdown_to_plain_text(text, language=language)
 
     # Additional TTS-safe cleanup
     # Remove excessive newlines

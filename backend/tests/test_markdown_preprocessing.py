@@ -1,7 +1,12 @@
 """Tests for markdown preprocessing for TTS."""
 import pytest
 
-from app.markdown_preprocessing import markdown_to_plain_text, preprocess_text_for_tts
+from app.markdown_preprocessing import (
+    MarkdownNestingLimitExceeded,
+    markdown_to_plain_text,
+    preprocess_text_for_tts,
+    strip_code_blocks,
+)
 
 
 class TestMarkdownToPlainText:
@@ -61,11 +66,10 @@ class TestMarkdownToPlainText:
         assert "Third" in result
 
     def test_code_block(self):
-        """Code blocks stripped"""
+        """Code blocks are replaced by a description."""
         code_md = "```\nprint('hello')\n```"
         result = markdown_to_plain_text(code_md)
-        # Code blocks are stripped, so no ``` or print should remain
-        assert "```" not in result
+        assert result == "Code block."
 
     def test_blockquote(self):
         """Blockquotes preserved"""
@@ -134,3 +138,114 @@ class TestPreprocessTextForTTS:
         assert "Title" in result
         assert "bold" in result
         assert "List item" in result or "item" in result
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("```py\nprint('secret_marker')\n```", "Python code block. It calls print."),
+        ('~~~PYTHON extra\nprint("secret_marker")\n~~~', "Python code block. It calls print."),
+        ("````js\nsecret_marker\n```\nmore_secret\n````", "JavaScript code block."),
+        ("~~~ts\nsecret_marker\n~~~", "TypeScript code block."),
+        ("```sh\nsecret_marker\n```", "Shell code block."),
+        ("```shell\nsecret_marker\n```", "Shell code block."),
+        ("```bash\nsecret_marker\n```", "Shell code block."),
+        ("```javascript\nsecret_marker\n```", "JavaScript code block."),
+        ("```typescript\nsecret_marker\n```", "TypeScript code block."),
+        ("```unknown_secret\nsecret_marker\n```", "Code block."),
+        ("    secret_marker\n", "Code block."),
+        ("```python\nsecret_marker", "Python code block."),
+        ("```js\r\nsecret_marker\r\n```\r\n", "JavaScript code block."),
+    ],
+)
+def test_code_blocks_are_replaced_without_disclosing_source(source, expected):
+    result = markdown_to_plain_text(source)
+    assert result == expected
+    assert "secret" not in result
+
+
+@pytest.mark.parametrize(
+    ("body", "description"),
+    [
+        ("print('hello')", " It calls print."),
+        ('print \t( "hello" )', " It calls print."),
+        ("print('')", " It calls print."),
+        ("print('hello'); danger()", ""),
+        ("print('hello') # comment", ""),
+        ("print(variable)", ""),
+        ("print('a\\nb')", ""),
+        ("""print("don't")""", ""),
+        ("print('one')\nprint('two')", ""),
+    ],
+)
+def test_python_print_description_is_narrow(body, description):
+    result = markdown_to_plain_text(f"```python\n{body}\n```")
+    assert result == "Python code block." + description
+
+
+@pytest.mark.parametrize(
+    ("language", "expected"),
+    [
+        ("en-US", "Python code block. It calls print."),
+        ("en-GB", "Python code block. It calls print."),
+        ("de-DE", "Python-Codeblock. Es ruft print auf."),
+    ],
+)
+def test_localized_summary(language, expected):
+    assert preprocess_text_for_tts("```python\nprint('secret')\n```", language=language) == expected
+
+
+@pytest.mark.parametrize(
+    ("label", "expected"),
+    [
+        ("js", "JavaScript-Codeblock."),
+        ("ts", "TypeScript-Codeblock."),
+        ("sh", "Shell-Codeblock."),
+        ("unknown", "Codeblock."),
+    ],
+)
+def test_german_code_labels(label, expected):
+    assert markdown_to_plain_text(f"```{label}\nsecret_marker\n```", "de-DE") == expected
+
+
+def test_nested_and_adjacent_blocks_preserve_prose_order():
+    source = (
+        "> Before quote\n>\n> ```js\n> secret_one\n> ```\n>\n> After quote\n\n"
+        "- Before list\n\n  ~~~py\n  print('secret_two')\n  ~~~\n\n  After list\n\n"
+        "```ts\nsecret_three\n```\n```shell\nsecret_four\n```\nEnd"
+    )
+    result = markdown_to_plain_text(source)
+    parts = [
+        "Before quote", "JavaScript code block.", "After quote", "Before list",
+        "Python code block. It calls print.", "After list", "TypeScript code block.",
+        "Shell code block.", "End",
+    ]
+    assert "secret" not in result
+    positions = [result.index(part) for part in parts]
+    assert positions == sorted(positions)
+
+
+def test_strip_code_blocks_retains_non_code_line_endings_and_unicode():
+    source = "Before\u2028prose\r\n```js\r\nsecret\r\n```\r\nAfter\r\n"
+    assert strip_code_blocks(source) == "Before\u2028prose\r\n\nAfter\r\n"
+
+
+def test_conversion_disabled_preserves_code():
+    text = "  ```python\nprint('secret')\n```  "
+    assert preprocess_text_for_tts(text, convert_markdown=False) == text.strip()
+
+
+def test_inline_code_behavior_is_unchanged():
+    assert markdown_to_plain_text("Before `secret` after") == "Before after"
+
+
+def test_deeply_nested_code_is_detected_or_rejected_without_leaking():
+    def nested(count):
+        prefix = "> " * count
+        return f"{prefix}```py\n{prefix}secret_marker\n{prefix}```\n"
+
+    assert "secret_marker" not in strip_code_blocks(nested(30))
+    with pytest.raises(MarkdownNestingLimitExceeded):
+        strip_code_blocks(nested(64))
+    with pytest.raises(MarkdownNestingLimitExceeded):
+        markdown_to_plain_text(nested(64))

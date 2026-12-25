@@ -111,6 +111,12 @@ dependencies and required voices. The speech endpoint is
 reading the body and has no fixed 5,000-unit text limit. It also applies bounded
 concurrency, timeout, output, and per-request temporary-storage limits.
 
+Requests containing only Markdown markers, such as `*` or `---`, return 100 ms
+of silent audio in the requested format. Their `X-Speech-Backend` header is
+`silence`; normal speech still uses the selected engine. The selected engine
+must be enabled, but its runtime and requested voice are not used for silence.
+Empty or whitespace-only input remains invalid.
+
 CommonMark fenced and indented code blocks, including those in lists and
 blockquotes, are replaced with a short English or German spoken description.
 Recognized fence labels identify Python, JavaScript, TypeScript, or shell;

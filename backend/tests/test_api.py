@@ -1,7 +1,9 @@
 import logging
 import asyncio
+import io
 import threading
 import time
+import wave
 from types import SimpleNamespace
 
 import httpx
@@ -188,6 +190,43 @@ def test_validation_errors_are_safe_422(settings):
     assert response.status_code == 422
     assert response.json() == {"detail": "Invalid request."}
     assert "private text" not in response.text
+
+
+@pytest.mark.parametrize("text", ["*", "  ***\n", "---", "```"])
+def test_marker_only_returns_silent_wav_without_synthesis(settings_factory, monkeypatch, text):
+    settings = phonon_settings(settings_factory)
+    app = create_app(settings)
+    monkeypatch.setattr(
+        app.state.speech_service.phonon_engine, "synthesize_pcm",
+        lambda *_args, **_kwargs: pytest.fail("marker must not reach synthesis"),
+    )
+    response = TestClient(app).post(
+        "/v1/audio/speech",
+        json={"input": text, "model": "phonon", "response_format": "wav"},
+        headers={"Authorization": f"Bearer {settings.api_key}"},
+    )
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "audio/wav"
+    assert response.headers["x-speech-backend"] == "silence"
+    assert response.headers["x-speech-fallback"] == "false"
+    with wave.open(io.BytesIO(response.content), "rb") as audio:
+        assert audio.getnchannels() == 1
+        assert audio.getsampwidth() == 2
+        assert audio.getnframes() == audio.getframerate() // 10
+        assert audio.readframes(audio.getnframes()) == b"\x00" * (audio.getnframes() * 2)
+
+
+def test_marker_only_rejects_disabled_engine_and_whitespace(settings):
+    client = client_for(settings)
+    headers = {"Authorization": f"Bearer {settings.api_key}"}
+    disabled = client.post(
+        "/v1/audio/speech", json={"input": "*", "model": "phonon"}, headers=headers
+    )
+    blank = client.post(
+        "/v1/audio/speech", json={"input": " \n ", "model": "macos-say"}, headers=headers
+    )
+    assert disabled.status_code == 503
+    assert blank.status_code == 422
 
 
 def test_too_many_speech_segments_return_safe_422(settings):

@@ -37,6 +37,9 @@ _MAX_SPEECH_SEGMENTS = 100
 _PARAGRAPH_BREAK = re.compile(r"(?:\r\n|\r|\n)[ \t]*(?:(?:\r\n|\r|\n)[ \t]*)+")
 _SENTENCE_END = re.compile(r"[.!?]+(?:[\"'’”)\]]*)")
 _SENTENCE_CLOSERS = "\"'’”)]"
+_MARKDOWN_MARKER_ONLY = re.compile(r"\s*(?:\*+|_+|~+|`+|#+|>+|-+|\++)\s*")
+_SILENCE_SAMPLE_RATE = 24_000
+_SILENCE_FRAMES = _SILENCE_SAMPLE_RATE // 10
 _ABBREVIATIONS = {
     "d.h",
     "dr",
@@ -302,14 +305,28 @@ class SpeechService:
         voice: str | None = None,
         deadline: float | None = None,
     ) -> SynthesisResult:
-        # Preprocess text to convert markdown to plain text for TTS compatibility
-        text = preprocess_text_for_tts(text, language=language)
         selected_backend = backend or self.settings.default_backend
         if selected_backend == "vibevoice":
             raise SynthesisUnavailable
         engine = self.engine_registry.resolve(selected_backend)
         if engine is None or not engine.enabled():
             raise SynthesisUnavailable
+        if _MARKDOWN_MARKER_ONLY.fullmatch(text):
+            if cancel_event is not None and cancel_event.is_set():
+                raise SynthesisFailure
+            if deadline is not None:
+                self._remaining(deadline)
+            output = io.BytesIO()
+            with wave.open(output, "wb") as wav_file:
+                wav_file.setnchannels(1)
+                wav_file.setsampwidth(2)
+                wav_file.setframerate(_SILENCE_SAMPLE_RATE)
+                wav_file.writeframes(b"\x00\x00" * _SILENCE_FRAMES)
+            return self._transcode_wav(
+                output.getvalue(), 1, response_format, cancel_event,
+                actual_backend="silence", deadline=deadline,
+            )
+        text = preprocess_text_for_tts(text, language=language)
         if selected_backend == "phonon":
             return self._synthesize_phonon(
                 text,

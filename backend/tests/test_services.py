@@ -163,6 +163,47 @@ def test_code_summary_reaches_each_engine_without_source(monkeypatch, settings_f
     assert calls == [("Before\n\nPython-Codeblock. Es ruft print auf.\n\nAfter", "de-DE")]
 
 
+def test_marker_silence_uses_mp3_transcoding(monkeypatch, settings_factory):
+    service = SpeechService(settings_factory())
+    monkeypatch.setattr("app.services.shutil.which", lambda _path: "/fake/ffmpeg")
+
+    def run(arguments, deadline, directory, cancel_event):
+        assert arguments[arguments.index("-c:a") + 1] == "libmp3lame"
+        with wave.open(str(directory / "input.wav"), "rb") as audio:
+            assert audio.getnframes() == audio.getframerate() // 10
+            assert audio.readframes(audio.getnframes()) == b"\x00" * (audio.getnframes() * 2)
+        Path(arguments[-1]).write_bytes(b"encoded audio")
+
+    monkeypatch.setattr(service, "_run", run)
+    result = service.synthesize("*", "en-US", 1.5, "mp3", backend="macos-say")
+    assert result.audio == b"encoded audio"
+    assert result.media_type == "audio/mpeg"
+    assert result.actual_backend == "silence"
+
+
+def test_marker_silence_honors_cancellation_and_deadline(settings_factory):
+    service = SpeechService(settings_factory())
+    cancelled = threading.Event()
+    cancelled.set()
+    with pytest.raises(SynthesisFailure):
+        service.synthesize_reserved("*", "en-US", 1, "wav", cancel_event=cancelled)
+    with pytest.raises(SynthesisTimeout):
+        service.synthesize_reserved("*", "en-US", 1, "wav", deadline=time.monotonic() - 1)
+
+
+@pytest.mark.parametrize("text", ["C++", "* words", "Hello * there", "?", "-42"])
+def test_non_marker_text_still_reaches_selected_engine(monkeypatch, settings_factory, text):
+    service = SpeechService(settings_factory())
+    spoken = []
+    service.engine_registry = SimpleNamespace(
+        resolve=lambda _backend: SimpleNamespace(
+            enabled=lambda: True, synthesize=lambda value, *_args: spoken.append(value)
+        )
+    )
+    service.synthesize_reserved(text, "en-US", 1, "wav", backend="macos-say")
+    assert spoken and spoken[0]
+
+
 def test_speech_segments_add_sentence_and_paragraph_pauses():
     assert _speech_segments(
         "First sentence. Second sentence!\n\nThird sentence.\nFourth sentence"
